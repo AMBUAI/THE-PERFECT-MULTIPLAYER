@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import {
   createResilientGltfLoader,
   enqueueGlbLoad,
@@ -7,12 +8,21 @@ import {
 } from './gltfHelper.ts';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { CamoPattern } from '../../shared/types.ts';
+import {
+  MIXAMO_ANIMATION_REGISTRY,
+  type AnimationAssetEntry,
+  type RetargetedAnimationMeta,
+} from './AnimationManifest.ts';
+import { retargetMixamoClipToSoldier } from './MixamoRetargeter.ts';
 
 export const CUSTOM_SOLDIER_MODEL_URL =
   '/models/characters/soldier_full_tactical_gear.glb';
 
 export const CROUCH_ANIM_MODEL_URL =
   '/models/characters/soldier_crouched_alert_anim.glb';
+
+export const JUMP_ANIM_MODEL_URL =
+  '/models/animations/movement/jump_up.fbx';
 
 const TARGET_OPERATOR_HEIGHT = 1.82;
 
@@ -42,6 +52,12 @@ export interface SoldierRigBindings {
   rightHand?: THREE.Object3D;
 }
 
+interface RetargetedClipEntry {
+  clip: THREE.AnimationClip;
+  dropY: number;
+  meta: RetargetedAnimationMeta;
+}
+
 interface TemplateMetadata {
   gltf: GLTF;
   normalizedScale: number;
@@ -51,11 +67,15 @@ interface TemplateMetadata {
   offsetZ: number;
   crouchClip: THREE.AnimationClip | null;
   crouchDropY: number;
+  jumpClip: THREE.AnimationClip | null;
+  retargetedClips: Map<string, RetargetedClipEntry>;
+  retargetReports: RetargetedAnimationMeta[];
 }
 
 let cachedTemplate: TemplateMetadata | null = null;
 let loadPromise: Promise<TemplateMetadata | null> | null = null;
 let crouchGltfPromise: Promise<GLTF | null> | null = null;
+let fbxAnimationPromises = new Map<string, Promise<THREE.Group | null>>();
 let loadFailed = false;
 let maxAnisotropy = 4;
 
@@ -335,121 +355,7 @@ function configureCharacterMaterials(
   });
 }
 
-// [targetCCBaseBone, sourceMixamoBone, targetChildBoneForDirection, sourceChildBoneForDirection]
-const CROUCH_RETARGET_MAP: ReadonlyArray<
-  readonly [string, string, string | null, string | null]
-> = [
-  ['CC_Base_Hip_01', 'mixamorigHips_01', 'CC_Base_Spine02_035', 'mixamorigSpine2_04'],
-  ['CC_Base_Waist_033', 'mixamorigSpine_02', 'CC_Base_Spine01_034', 'mixamorigSpine1_03'],
-  ['CC_Base_Spine01_034', 'mixamorigSpine1_03', 'CC_Base_Spine02_035', 'mixamorigSpine2_04'],
-  ['CC_Base_Spine02_035', 'mixamorigSpine2_04', 'CC_Base_NeckTwist01_036', 'mixamorigNeck_05'],
-  ['CC_Base_NeckTwist01_036', 'mixamorigNeck_05', 'CC_Base_Head_038', 'mixamorigHead_06'],
-  ['CC_Base_Head_038', 'mixamorigHead_06', null, null],
-
-  ['CC_Base_L_Clavicle_049', 'mixamorigLeftShoulder_08', 'CC_Base_L_Upperarm_050', 'mixamorigLeftArm_09'],
-  ['CC_Base_L_Upperarm_050', 'mixamorigLeftArm_09', 'CC_Base_L_Forearm_051', 'mixamorigLeftForeArm_010'],
-  ['CC_Base_L_Forearm_051', 'mixamorigLeftForeArm_010', 'CC_Base_L_Hand_055', 'mixamorigLeftHand_011'],
-  ['CC_Base_L_Hand_055', 'mixamorigLeftHand_011', 'CC_Base_L_Mid1_056', 'mixamorigLeftHandMiddle1_020'],
-  ['CC_Base_L_Thumb1_068', 'mixamorigLeftHandThumb1_012', 'CC_Base_L_Thumb2_069', 'mixamorigLeftHandThumb2_013'],
-  ['CC_Base_L_Thumb2_069', 'mixamorigLeftHandThumb2_013', 'CC_Base_L_Thumb3_070', 'mixamorigLeftHandThumb3_014'],
-  ['CC_Base_L_Thumb3_070', 'mixamorigLeftHandThumb3_014', null, null],
-  ['CC_Base_L_Index1_059', 'mixamorigLeftHandIndex1_016', 'CC_Base_L_Index2_060', 'mixamorigLeftHandIndex2_017'],
-  ['CC_Base_L_Index2_060', 'mixamorigLeftHandIndex2_017', 'CC_Base_L_Index3_061', 'mixamorigLeftHandIndex3_018'],
-  ['CC_Base_L_Index3_061', 'mixamorigLeftHandIndex3_018', null, null],
-  ['CC_Base_L_Mid1_056', 'mixamorigLeftHandMiddle1_020', 'CC_Base_L_Mid2_057', 'mixamorigLeftHandMiddle2_021'],
-  ['CC_Base_L_Mid2_057', 'mixamorigLeftHandMiddle2_021', 'CC_Base_L_Mid3_058', 'mixamorigLeftHandMiddle3_022'],
-  ['CC_Base_L_Mid3_058', 'mixamorigLeftHandMiddle3_022', null, null],
-  ['CC_Base_L_Ring1_062', 'mixamorigLeftHandRing1_024', 'CC_Base_L_Ring2_063', 'mixamorigLeftHandRing2_025'],
-  ['CC_Base_L_Ring2_063', 'mixamorigLeftHandRing2_025', 'CC_Base_L_Ring3_064', 'mixamorigLeftHandRing3_026'],
-  ['CC_Base_L_Ring3_064', 'mixamorigLeftHandRing3_026', null, null],
-  ['CC_Base_L_Pinky1_065', 'mixamorigLeftHandPinky1_028', 'CC_Base_L_Pinky2_066', 'mixamorigLeftHandPinky2_029'],
-  ['CC_Base_L_Pinky2_066', 'mixamorigLeftHandPinky2_029', 'CC_Base_L_Pinky3_067', 'mixamorigLeftHandPinky3_030'],
-  ['CC_Base_L_Pinky3_067', 'mixamorigLeftHandPinky3_030', null, null],
-
-  ['CC_Base_R_Clavicle_073', 'mixamorigRightShoulder_032', 'CC_Base_R_Upperarm_074', 'mixamorigRightArm_033'],
-  ['CC_Base_R_Upperarm_074', 'mixamorigRightArm_033', 'CC_Base_R_Forearm_077', 'mixamorigRightForeArm_034'],
-  ['CC_Base_R_Forearm_077', 'mixamorigRightForeArm_034', 'CC_Base_R_Hand_081', 'mixamorigRightHand_035'],
-  ['CC_Base_R_Hand_081', 'mixamorigRightHand_035', 'CC_Base_R_Mid1_082', 'mixamorigRightHandMiddle1_044'],
-  ['CC_Base_R_Thumb1_088', 'mixamorigRightHandThumb1_036', 'CC_Base_R_Thumb2_089', 'mixamorigRightHandThumb2_037'],
-  ['CC_Base_R_Thumb2_089', 'mixamorigRightHandThumb2_037', 'CC_Base_R_Thumb3_090', 'mixamorigRightHandThumb3_038'],
-  ['CC_Base_R_Thumb3_090', 'mixamorigRightHandThumb3_038', null, null],
-  ['CC_Base_R_Index1_091', 'mixamorigRightHandIndex1_040', 'CC_Base_R_Index2_092', 'mixamorigRightHandIndex2_041'],
-  ['CC_Base_R_Index2_092', 'mixamorigRightHandIndex2_041', 'CC_Base_R_Index3_093', 'mixamorigRightHandIndex3_042'],
-  ['CC_Base_R_Index3_093', 'mixamorigRightHandIndex3_042', null, null],
-  ['CC_Base_R_Mid1_082', 'mixamorigRightHandMiddle1_044', 'CC_Base_R_Mid2_083', 'mixamorigRightHandMiddle2_045'],
-  ['CC_Base_R_Mid2_083', 'mixamorigRightHandMiddle2_045', 'CC_Base_R_Mid3_084', 'mixamorigRightHandMiddle3_046'],
-  ['CC_Base_R_Mid3_084', 'mixamorigRightHandMiddle3_046', null, null],
-  ['CC_Base_R_Ring1_085', 'mixamorigRightHandRing1_048', 'CC_Base_R_Ring2_086', 'mixamorigRightHandRing2_049'],
-  ['CC_Base_R_Ring2_086', 'mixamorigRightHandRing2_049', 'CC_Base_R_Ring3_087', 'mixamorigRightHandRing3_050'],
-  ['CC_Base_R_Ring3_087', 'mixamorigRightHandRing3_050', null, null],
-  ['CC_Base_R_Pinky1_094', 'mixamorigRightHandPinky1_052', 'CC_Base_R_Pinky2_095', 'mixamorigRightHandPinky2_053'],
-  ['CC_Base_R_Pinky2_095', 'mixamorigRightHandPinky2_053', 'CC_Base_R_Pinky3_096', 'mixamorigRightHandPinky3_054'],
-  ['CC_Base_R_Pinky3_096', 'mixamorigRightHandPinky3_054', null, null],
-
-  ['CC_Base_L_Thigh_03', 'mixamorigLeftUpLeg_056', 'CC_Base_L_Calf_04', 'mixamorigLeftLeg_057'],
-  ['CC_Base_L_Calf_04', 'mixamorigLeftLeg_057', 'CC_Base_L_Foot_05', 'mixamorigLeftFoot_00'],
-  ['CC_Base_L_Foot_05', 'mixamorigLeftFoot_00', 'CC_Base_L_ToeBase_07', 'mixamorigLeftToeBase_058'],
-  ['CC_Base_L_ToeBase_07', 'mixamorigLeftToeBase_058', null, null],
-
-  ['CC_Base_R_Thigh_018', 'mixamorigRightUpLeg_060', 'CC_Base_R_Calf_021', 'mixamorigRightLeg_061'],
-  ['CC_Base_R_Calf_021', 'mixamorigRightLeg_061', 'CC_Base_R_Foot_022', 'mixamorigRightFoot_062'],
-  ['CC_Base_R_Foot_022', 'mixamorigRightFoot_062', 'CC_Base_R_ToeBase_023', 'mixamorigRightToeBase_063'],
-  ['CC_Base_R_ToeBase_023', 'mixamorigRightToeBase_063', null, null],
-];
-
-
-function findObjectFlexible(root: THREE.Object3D, name: string): THREE.Object3D | undefined {
-  const direct = root.getObjectByName(name);
-  if (direct) return direct;
-  const sanitized = THREE.PropertyBinding.sanitizeNodeName(name);
-  if (sanitized !== name) {
-    const bySanitized = root.getObjectByName(sanitized);
-    if (bySanitized) return bySanitized;
-  }
-  const stripped = name.replace(/:/g, '');
-  let matched: THREE.Object3D | undefined;
-  root.traverse((obj) => {
-    if (matched) return;
-    if (obj.name.replace(/:/g, '') === stripped) {
-      matched = obj;
-    }
-  });
-  return matched;
-}
-
-function extractSourceBindWorld(
-  sourceRoot: THREE.Object3D
-): Map<string, { pos: THREE.Vector3; quat: THREE.Quaternion }> {
-  const bindMap = new Map<string, { pos: THREE.Vector3; quat: THREE.Quaternion }>();
-  let foundSkeleton: THREE.Skeleton | null = null;
-
-  sourceRoot.traverse((obj) => {
-    if (foundSkeleton) return;
-    const skinned = obj as THREE.SkinnedMesh;
-    if (skinned.isSkinnedMesh && skinned.skeleton && skinned.skeleton.bones.length > 0) {
-      foundSkeleton = skinned.skeleton;
-    }
-  });
-
-  if (foundSkeleton) {
-    const skel = foundSkeleton as THREE.Skeleton;
-    const matWorld = new THREE.Matrix4();
-    const pos = new THREE.Vector3();
-    const quat = new THREE.Quaternion();
-    const scl = new THREE.Vector3();
-    for (let i = 0; i < skel.bones.length; i++) {
-      const bone = skel.bones[i];
-      const inv = skel.boneInverses[i];
-      if (!bone || !inv) continue;
-      matWorld.copy(inv).invert();
-      matWorld.decompose(pos, quat, scl);
-      bindMap.set(bone.name, { pos: pos.clone(), quat: quat.clone() });
-    }
-  }
-  return bindMap;
-}
-
-function disposeTempGltf(scene: THREE.Object3D) {
+function disposeTempScene(scene: THREE.Object3D) {
   scene.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (mesh.geometry && !mesh.geometry.userData?.__sharedGltfResource) {
@@ -472,192 +378,6 @@ function disposeTempGltf(scene: THREE.Object3D) {
   });
 }
 
-function buildRetargetedCrouchClip(
-  template: TemplateMetadata,
-  crouchGltf: GLTF
-): { clip: THREE.AnimationClip; dropY: number } | null {
-  const sourceClip = crouchGltf.animations?.[0];
-  if (!sourceClip) return null;
-
-  // Offscreen clone of the ORIGINAL soldier rig so bind/rest frames match 100%
-  const targetClone = SkeletonUtils.clone(template.gltf.scene);
-  const targetPivot = new THREE.Group();
-  targetPivot.scale.setScalar(template.normalizedScale);
-  targetPivot.position.set(template.offsetX, template.offsetY, template.offsetZ);
-  targetPivot.add(targetClone);
-
-  if (template.gltf.animations && template.gltf.animations.length > 0) {
-    const idleMixer = new THREE.AnimationMixer(targetClone);
-    idleMixer.clipAction(template.gltf.animations[0]).play();
-    idleMixer.update(0);
-    idleMixer.stopAllAction();
-  }
-  targetPivot.updateMatrixWorld(true);
-
-  const sourceScene = crouchGltf.scene;
-  sourceScene.updateMatrixWorld(true);
-  const sourceBind = extractSourceBindWorld(sourceScene);
-  if (sourceBind.size === 0) return null;
-
-  // Compute exact per-bone world-space offset:
-  // offset = Q_src_bind^-1 * Swing(tgtRestDir -> srcBindDir) * Q_tgt_rest
-  // This aligns A-pose arm/leg angles between Mixamo and CC_Base so limbs aim identically with zero twist.
-  const bindings: Array<{
-    tName: string;
-    tBone: THREE.Object3D;
-    sBone: THREE.Object3D;
-    offset: THREE.Quaternion;
-  }> = [];
-
-  const qTgtRest = new THREE.Quaternion();
-  const pT = new THREE.Vector3();
-  const pTc = new THREE.Vector3();
-  const dT = new THREE.Vector3();
-  const dS = new THREE.Vector3();
-  const sAlign = new THREE.Quaternion();
-
-  for (const [tName, sName, tChildName, sChildName] of CROUCH_RETARGET_MAP) {
-    const tBone = findObjectFlexible(targetClone, tName);
-    const sBone = findObjectFlexible(sourceScene, sName);
-    const sBindEntry = sourceBind.get(sBone?.name || sName);
-    if (!tBone || !sBone || !sBindEntry) continue;
-
-    tBone.getWorldQuaternion(qTgtRest);
-    sAlign.identity();
-
-    if (tChildName && sChildName) {
-      const tChild = findObjectFlexible(targetClone, tChildName);
-      const sChildBone = findObjectFlexible(sourceScene, sChildName);
-      const sChildBind = sourceBind.get(sChildBone?.name || sChildName);
-      if (tChild && sChildBind) {
-        tBone.getWorldPosition(pT);
-        tChild.getWorldPosition(pTc);
-        dT.copy(pTc).sub(pT);
-        dS.copy(sChildBind.pos).sub(sBindEntry.pos);
-        if (dT.lengthSq() > 1e-6 && dS.lengthSq() > 1e-6) {
-          dT.normalize();
-          dS.normalize();
-          sAlign.setFromUnitVectors(dT, dS);
-        }
-      }
-    }
-
-    const offset = sBindEntry.quat
-      .clone()
-      .invert()
-      .multiply(sAlign)
-      .multiply(qTgtRest);
-
-    bindings.push({ tName, tBone, sBone, offset });
-  }
-
-  if (bindings.length < 10) return null;
-
-  const hipBone = findObjectFlexible(targetClone, 'CC_Base_Hip_01');
-  const hipRestPos = hipBone ? hipBone.position.clone() : null;
-
-  const duration = Math.max(0.5, sourceClip.duration || 2.533);
-  const sampleCount = 44; // ~17.5 FPS sampled smoothly onto quaternion SLERP tracks
-  const times = new Float32Array(sampleCount + 1);
-  const trackBuffers = new Map<string, Float32Array>();
-  for (const b of bindings) {
-    trackBuffers.set(b.tName, new Float32Array((sampleCount + 1) * 4));
-  }
-
-  const sourceMixer = new THREE.AnimationMixer(sourceScene);
-  const sourceAction = sourceMixer.clipAction(sourceClip);
-  sourceAction.play();
-
-  const qParentWorld = new THREE.Quaternion();
-  const qSrcWorld = new THREE.Quaternion();
-  const qTgtWorld = new THREE.Quaternion();
-  const qLocal = new THREE.Quaternion();
-  let crouchDropY = -0.44;
-
-  for (let i = 0; i <= sampleCount; i++) {
-    // Duplicate frame 0 on final sample for seamless loop wrap
-    const t = i === sampleCount ? 0 : (i / sampleCount) * duration;
-    times[i] = i === sampleCount ? duration : t;
-
-    sourceMixer.setTime(t);
-    sourceScene.updateMatrixWorld(true);
-
-    for (const b of bindings) {
-      if (b.tBone.parent) {
-        b.tBone.parent.updateMatrixWorld(true);
-        b.tBone.parent.getWorldQuaternion(qParentWorld);
-      } else {
-        qParentWorld.identity();
-      }
-      b.sBone.getWorldQuaternion(qSrcWorld);
-      qTgtWorld.copy(qSrcWorld).multiply(b.offset);
-      qLocal.copy(qParentWorld).invert().multiply(qTgtWorld).normalize();
-      b.tBone.quaternion.copy(qLocal);
-      b.tBone.updateMatrixWorld(true);
-
-      const buf = trackBuffers.get(b.tName)!;
-      const base = i * 4;
-      buf[base] = qLocal.x;
-      buf[base + 1] = qLocal.y;
-      buf[base + 2] = qLocal.z;
-      buf[base + 3] = qLocal.w;
-    }
-
-    // At frame 0, measure the skinned mesh's lowest point so crouched feet/knee sit grounded at y = 0
-    if (i === 0) {
-      const crouchBox = computeSkinnedBoundingBox(targetPivot);
-      if (Number.isFinite(crouchBox.min.y)) {
-        // Clamp to realistic human crouch drop range (-0.30m to -0.60m)
-        crouchDropY = THREE.MathUtils.clamp(-crouchBox.min.y, -0.60, -0.28);
-      }
-    }
-  }
-
-  sourceMixer.stopAllAction();
-
-  const tracks: THREE.KeyframeTrack[] = [];
-  for (const b of bindings) {
-    const buf = trackBuffers.get(b.tName)!;
-    // Enforce shortest-arc hemisphere continuity across consecutive quaternion keys
-    for (let i = 1; i <= sampleCount; i++) {
-      const prev = (i - 1) * 4;
-      const curr = i * 4;
-      const dot =
-        buf[prev] * buf[curr] +
-        buf[prev + 1] * buf[curr + 1] +
-        buf[prev + 2] * buf[curr + 2] +
-        buf[prev + 3] * buf[curr + 3];
-      if (dot < 0) {
-        buf[curr] = -buf[curr];
-        buf[curr + 1] = -buf[curr + 1];
-        buf[curr + 2] = -buf[curr + 2];
-        buf[curr + 3] = -buf[curr + 3];
-      }
-    }
-    tracks.push(new THREE.QuaternionKeyframeTrack(`${b.tName}.quaternion`, times, buf));
-  }
-
-  if (hipBone && hipRestPos) {
-    tracks.push(
-      new THREE.VectorKeyframeTrack(
-        'CC_Base_Hip_01.position',
-        new Float32Array([0, duration]),
-        new Float32Array([
-          hipRestPos.x,
-          hipRestPos.y,
-          hipRestPos.z,
-          hipRestPos.x,
-          hipRestPos.y,
-          hipRestPos.z,
-        ])
-      )
-    );
-  }
-
-  const retargeted = new THREE.AnimationClip('Crouch_Alert', duration, tracks);
-  return { clip: retargeted, dropY: crouchDropY };
-}
-
 function loadCrouchSourceGltf(): Promise<GLTF | null> {
   if (crouchGltfPromise) return crouchGltfPromise;
   crouchGltfPromise = enqueueGlbLoad(() =>
@@ -667,6 +387,64 @@ function loadCrouchSourceGltf(): Promise<GLTF | null> {
     return null;
   });
   return crouchGltfPromise;
+}
+
+function loadMixamoFbxSource(url: string): Promise<THREE.Group | null> {
+  const existing = fbxAnimationPromises.get(url);
+  if (existing) return existing;
+  const loader = new FBXLoader();
+  const promise = enqueueGlbLoad(() => loader.loadAsync(url)).catch((err) => {
+    console.warn(`Failed to load Mixamo animation FBX (${url}):`, err);
+    return null;
+  });
+  fbxAnimationPromises.set(url, promise);
+  return promise;
+}
+
+function retargetAndRegisterSource(
+  template: TemplateMetadata,
+  sourceScene: THREE.Object3D,
+  sourceClip: THREE.AnimationClip | undefined | null,
+  entry: AnimationAssetEntry
+) {
+  const res = retargetMixamoClipToSoldier(
+    {
+      scene: template.gltf.scene,
+      idleClip: template.gltf.animations?.[0] ?? null,
+      normalizedScale: template.normalizedScale,
+      offsetX: template.offsetX,
+      offsetY: template.offsetY,
+      offsetZ: template.offsetZ,
+      measureSkinnedBounds: computeSkinnedBoundingBox,
+    },
+    sourceScene,
+    sourceClip,
+    {
+      clipName: entry.name,
+      loopMode: entry.loopMode,
+      preservePelvisY: entry.preservePelvisY,
+      stripRootXZ: entry.stripRootXZ,
+      measureGroundedDropY: entry.id === 'crouch_alert',
+      entryMeta: entry,
+    }
+  );
+
+  template.retargetReports.push(res.meta);
+  if (res.clip) {
+    template.retargetedClips.set(entry.id, {
+      clip: res.clip,
+      dropY: res.dropY,
+      meta: res.meta,
+    });
+    if (entry.id === 'crouch_alert') {
+      template.crouchClip = res.clip;
+      template.crouchDropY = res.dropY;
+    } else if (entry.id === 'jump_up') {
+      template.jumpClip = res.clip;
+    }
+  } else if (res.meta.reason) {
+    console.warn(`Animation ${entry.id} (${entry.url}) skipped: ${res.meta.reason}`);
+  }
 }
 
 export function isSoldierModelReady(): boolean {
@@ -687,12 +465,34 @@ export function getCrouchAnimationData(): {
   };
 }
 
+export function getJumpAnimationData(): {
+  clip: THREE.AnimationClip | null;
+  meta: RetargetedAnimationMeta | null;
+} {
+  const entry = cachedTemplate?.retargetedClips.get('jump_up');
+  return {
+    clip: cachedTemplate?.jumpClip ?? entry?.clip ?? null,
+    meta: entry?.meta ?? null,
+  };
+}
+
+export function getRetargetedAnimationReport(): RetargetedAnimationMeta[] {
+  return cachedTemplate ? [...cachedTemplate.retargetReports] : [];
+}
+
 export function loadSoldierModelTemplate(): Promise<TemplateMetadata | null> {
   if (cachedTemplate) return Promise.resolve(cachedTemplate);
   if (loadPromise) return loadPromise;
 
-  // Fetch crouch reference clip via shared concurrency queue (textures skipped)
-  const crouchFetch = loadCrouchSourceGltf();
+  // Kick off auxiliary animation loads via shared concurrency queue (non-blocking)
+  const crouchEntry = MIXAMO_ANIMATION_REGISTRY.find((e) => e.id === 'crouch_alert');
+  const fbxEntries = MIXAMO_ANIMATION_REGISTRY.filter((e) => e.format === 'fbx');
+
+  const crouchFetch = crouchEntry ? loadCrouchSourceGltf() : Promise.resolve(null);
+  const fbxFetches = fbxEntries.map((entry) => ({
+    entry,
+    promise: loadMixamoFbxSource(entry.url),
+  }));
 
   loadPromise = (async () => {
     try {
@@ -734,25 +534,43 @@ export function loadSoldierModelTemplate(): Promise<TemplateMetadata | null> {
         offsetZ: -center.z,
         crouchClip: null,
         crouchDropY: -0.44,
+        jumpClip: null,
+        retargetedClips: new Map(),
+        retargetReports: [],
       };
       loadFailed = false;
 
-      // Attach retargeted crouch clip onto cachedTemplate as soon as crouch GLB finishes
+      // Retarget crouch GLB once loaded
       crouchFetch.then((crouchGltf) => {
-        if (!crouchGltf || !cachedTemplate) return;
+        if (!crouchGltf || !cachedTemplate || !crouchEntry) return;
         try {
-          const baked = buildRetargetedCrouchClip(cachedTemplate, crouchGltf);
-          if (baked) {
-            cachedTemplate.crouchClip = baked.clip;
-            cachedTemplate.crouchDropY = baked.dropY;
-          }
+          retargetAndRegisterSource(
+            cachedTemplate,
+            crouchGltf.scene,
+            crouchGltf.animations?.[crouchEntry.embeddedClipIndex ?? 0],
+            crouchEntry
+          );
         } catch (err) {
           console.warn('Crouch animation retargeting failed:', err);
         } finally {
-          // Never render or retain the crouch source model meshes—only keep the retargeted clip
-          disposeTempGltf(crouchGltf.scene);
+          disposeTempScene(crouchGltf.scene);
         }
       });
+
+      // Retarget all registered animation-only Mixamo FBX clips once loaded
+      for (const { entry, promise } of fbxFetches) {
+        promise.then((fbxGroup) => {
+          if (!fbxGroup || !cachedTemplate) return;
+          try {
+            const srcClip = fbxGroup.animations?.[entry.embeddedClipIndex ?? 0];
+            retargetAndRegisterSource(cachedTemplate, fbxGroup, srcClip, entry);
+          } catch (err) {
+            console.warn(`FBX animation retargeting failed (${entry.id}):`, err);
+          } finally {
+            disposeTempScene(fbxGroup);
+          }
+        });
+      }
 
       return cachedTemplate;
     } catch (err) {
@@ -774,6 +592,7 @@ export interface InstantiatedGltfSoldier {
   mixer: THREE.AnimationMixer | null;
   idleAction: THREE.AnimationAction | null;
   crouchAction: THREE.AnimationAction | null;
+  jumpAction: THREE.AnimationAction | null;
   crouchDropY: number;
   rig: SoldierRigBindings;
   materials: THREE.Material[];
@@ -785,7 +604,7 @@ export function instantiateGltfSoldier(
 ): InstantiatedGltfSoldier | null {
   if (!cachedTemplate) return null;
 
-  const { gltf, normalizedScale, offsetX, offsetY, offsetZ, crouchClip, crouchDropY } =
+  const { gltf, normalizedScale, offsetX, offsetY, offsetZ, crouchClip, crouchDropY, jumpClip } =
     cachedTemplate;
   const clonedScene = SkeletonUtils.clone(gltf.scene);
 
@@ -802,6 +621,7 @@ export function instantiateGltfSoldier(
   let mixer: THREE.AnimationMixer | null = null;
   let idleAction: THREE.AnimationAction | null = null;
   let crouchAction: THREE.AnimationAction | null = null;
+  let jumpAction: THREE.AnimationAction | null = null;
 
   if (gltf.animations && gltf.animations.length > 0) {
     mixer = new THREE.AnimationMixer(clonedScene);
@@ -814,6 +634,14 @@ export function instantiateGltfSoldier(
       crouchAction.setLoop(THREE.LoopRepeat, Infinity);
       crouchAction.setEffectiveWeight(0);
       crouchAction.play();
+    }
+
+    if (jumpClip) {
+      jumpAction = mixer.clipAction(jumpClip);
+      jumpAction.setLoop(THREE.LoopOnce, 1);
+      jumpAction.clampWhenFinished = true;
+      jumpAction.setEffectiveWeight(0);
+      jumpAction.play();
     }
 
     mixer.update(0);
@@ -892,6 +720,7 @@ export function instantiateGltfSoldier(
     mixer,
     idleAction,
     crouchAction,
+    jumpAction,
     crouchDropY,
     rig,
     materials,

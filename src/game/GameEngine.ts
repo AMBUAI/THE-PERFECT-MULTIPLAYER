@@ -342,6 +342,7 @@ export class GameEngine {
       isSprinting: boolean;
       isCrouching: boolean;
       isProne: boolean;
+      isJumping: boolean;
       isShooting: boolean;
       isAiming: boolean;
       pitch: number;
@@ -1236,6 +1237,7 @@ export class GameEngine {
           isSprinting: !!p.isSprinting,
           isCrouching: !!p.isCrouching,
           isProne: !!p.isProne,
+          isJumping: !!p.isJumping,
           isShooting: !!p.isShooting,
           isAiming: !!p.isAiming,
           pitch: p.pitch || 0,
@@ -1277,6 +1279,7 @@ export class GameEngine {
       peer.isSprinting = !!p.isSprinting;
       peer.isCrouching = !!p.isCrouching;
       peer.isProne = !!p.isProne;
+      peer.isJumping = !!p.isJumping;
       peer.isShooting = !!p.isShooting;
       peer.isAiming = !!p.isAiming;
       peer.pitch = p.pitch || 0;
@@ -3200,10 +3203,12 @@ export class GameEngine {
       CharacterRenderer.animateLocomotion(peer.char, moveSpeed * 10, time, peer.isSprinting, {
         isCrouching: peer.isCrouching,
         isProne: peer.isProne,
+        isJumping: peer.isJumping,
         isShooting: peer.isShooting,
         isAiming: peer.isAiming,
         pitch: peer.pitch,
         dt,
+        distanceSq: peerDistSq,
       });
     }
 

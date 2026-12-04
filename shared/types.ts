@@ -147,6 +147,7 @@ export interface PlayerNetworkState {
   isCrouching: boolean;
   isProne: boolean;
   isSliding?: boolean;
+  isJumping?: boolean;
   isDead: boolean;
   kills: number;
   deaths: number;

@@ -14,6 +14,15 @@ import {
 } from '../shared/weapons.ts';
 import { resolveWinningMap } from '../shared/maps.ts';
 import type { PlayerProfile, WSServerMessage } from '../shared/types.ts';
+import * as THREE from 'three';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import {
+  normalizeMixamoBoneName,
+  extractSourceSkeletonBindPose,
+  retargetMixamoClipToSoldier,
+} from '../src/game/MixamoRetargeter.ts';
+import { MIXAMO_ANIMATION_REGISTRY } from '../src/game/AnimationManifest.ts';
+import { CharacterRenderer } from '../src/game/CharacterRenderer.ts';
 
 interface MockSocket {
   readyState: number;
@@ -415,5 +424,195 @@ test('GameRoomManager automatically concludes match and broadcasts match_over wh
     await cleanup();
   }
 });
+
+async function buildCcBaseRigFromGlbJson(glbPath: string): Promise<{
+  root: THREE.Group;
+  hipRestWorldY: number;
+}> {
+  // Parse uncompressed JSON + inverseBindMatrices from soldier_full_tactical_gear.glb
+  // without needing WebGL/Draco mesh buffers in Node.
+  const buf = await fs.readFile(glbPath);
+  const jsonLen = buf.readUInt32LE(12);
+  const json = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
+  const binStart = 20 + jsonLen + 8;
+
+  const nodes: THREE.Object3D[] = json.nodes.map((nd: any) => {
+    const obj = new THREE.Object3D();
+    obj.name = nd.name || '';
+    if (nd.translation) obj.position.fromArray(nd.translation);
+    if (nd.rotation) obj.quaternion.fromArray(nd.rotation);
+    if (nd.scale) obj.scale.fromArray(nd.scale);
+    return obj;
+  });
+
+  for (let i = 0; i < json.nodes.length; i++) {
+    const children: number[] = json.nodes[i].children || [];
+    for (const cIdx of children) {
+      nodes[i].add(nodes[cIdx]);
+    }
+  }
+
+  const root = new THREE.Group();
+  const sceneNodeIdx: number[] = json.scenes?.[0]?.nodes || [0];
+  for (const idx of sceneNodeIdx) {
+    root.add(nodes[idx]);
+  }
+  root.updateMatrixWorld(true);
+
+  const skin = json.skins?.[0];
+  const ibmAcc = json.accessors?.[skin?.inverseBindMatrices];
+  let hipRestWorldY = 0.94;
+  if (skin && ibmAcc) {
+    const ibmView = json.bufferViews[ibmAcc.bufferView];
+    const ibmOffset = binStart + (ibmView.byteOffset || 0) + (ibmAcc.byteOffset || 0);
+    const mat = new THREE.Matrix4();
+    const pos = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    const scl = new THREE.Vector3();
+    for (let j = 0; j < skin.joints.length; j++) {
+      const nodeIdx = skin.joints[j];
+      const name = json.nodes[nodeIdx]?.name;
+      if (name === 'CC_Base_Hip_01') {
+        const arr: number[] = [];
+        for (let k = 0; k < 16; k++) arr.push(buf.readFloatLE(ibmOffset + (j * 16 + k) * 4));
+        mat.fromArray(arr).invert().decompose(pos, quat, scl);
+        hipRestWorldY = pos.y * 0.01;
+        break;
+      }
+    }
+  }
+
+  return { root, hipRestWorldY };
+}
+
+test('MixamoRetargeter accurately retargets animation-only jump_up.fbx onto CC_Base soldier rig', async () => {
+  (globalThis as any).window ??= globalThis;
+  (globalThis as any).self ??= globalThis;
+  if (!(globalThis as any).ProgressEvent) {
+    (globalThis as any).ProgressEvent = class ProgressEvent {
+      constructor(public type: string) {}
+    };
+  }
+
+  assert.equal(normalizeMixamoBoneName('mixamorigHips'), 'hips');
+  assert.equal(normalizeMixamoBoneName('mixamorig:LeftFoot_00'), 'leftfoot');
+  assert.equal(normalizeMixamoBoneName('mixamorigRightHandMiddle1_044'), 'righthandmiddle1');
+
+  const jumpEntry = MIXAMO_ANIMATION_REGISTRY.find((e) => e.id === 'jump_up');
+  assert.ok(jumpEntry);
+
+  const fbxBuf = await fs.readFile(path.join(process.cwd(), 'public/models/animations/movement/jump_up.fbx'));
+  const ab = fbxBuf.buffer.slice(fbxBuf.byteOffset, fbxBuf.byteOffset + fbxBuf.byteLength);
+  const fbxScene = new FBXLoader().parse(ab, '');
+  assert.ok(fbxScene.animations?.length >= 1, 'Expected animation clip inside jump_up.fbx');
+
+  const bindPose = extractSourceSkeletonBindPose(fbxScene);
+  assert.ok(bindPose.size >= 50, `Expected >= 50 bones in animation-only FBX, got ${bindPose.size}`);
+
+  const { root: targetRig } = await buildCcBaseRigFromGlbJson(
+    path.join(process.cwd(), 'public/models/characters/soldier_full_tactical_gear.glb')
+  );
+
+  const result = retargetMixamoClipToSoldier(
+    {
+      scene: targetRig,
+      idleClip: null,
+      normalizedScale: 1,
+      offsetX: 0,
+      offsetY: 0,
+      offsetZ: 0,
+    },
+    fbxScene,
+    fbxScene.animations[0],
+    {
+      clipName: jumpEntry.name,
+      loopMode: jumpEntry.loopMode,
+      preservePelvisY: jumpEntry.preservePelvisY,
+      stripRootXZ: jumpEntry.stripRootXZ,
+      entryMeta: jumpEntry,
+    }
+  );
+
+  assert.equal(result.meta.compatible, true);
+  assert.ok(result.clip, 'Expected valid retargeted clip');
+  assert.ok(result.meta.mappedBones >= 48, `Expected >= 48 mapped bones, got ${result.meta.mappedBones}`);
+  assert.ok(Math.abs(result.clip.duration - 0.5333) < 0.01);
+
+  // Verify every quaternion track is unit-length, finite, and free of hemisphere sign flips
+  for (const track of result.clip.tracks) {
+    if (track instanceof THREE.QuaternionKeyframeTrack) {
+      const vals = track.values;
+      for (let i = 0; i < vals.length; i += 4) {
+        const len = Math.hypot(vals[i], vals[i + 1], vals[i + 2], vals[i + 3]);
+        assert.ok(Number.isFinite(len) && Math.abs(len - 1) < 1e-3, `Non-unit quat in ${track.name}`);
+        if (i >= 4) {
+          const dot =
+            vals[i - 4] * vals[i] +
+            vals[i - 3] * vals[i + 1] +
+            vals[i - 2] * vals[i + 2] +
+            vals[i - 1] * vals[i + 3];
+          assert.ok(dot >= -1e-5, `Hemisphere flip detected in ${track.name} at sample ${i / 4}`);
+        }
+      }
+    }
+  }
+
+  // Verify playback drives leg bones cleanly without NaN and preserves XZ root anchor
+  const mixer = new THREE.AnimationMixer(targetRig);
+  const action = mixer.clipAction(result.clip);
+  action.setLoop(THREE.LoopOnce, 1);
+  action.clampWhenFinished = true;
+  action.play();
+
+  const lThigh = targetRig.getObjectByName('CC_Base_L_Thigh_03')!;
+  const hip = targetRig.getObjectByName('CC_Base_Hip_01')!;
+  const qAt0 = new THREE.Quaternion();
+  const qAtApex = new THREE.Quaternion();
+  const hipAt0 = new THREE.Vector3();
+  const hipAtMid = new THREE.Vector3();
+
+  mixer.setTime(0);
+  targetRig.updateMatrixWorld(true);
+  qAt0.copy(lThigh.quaternion);
+  hip.getWorldPosition(hipAt0);
+
+  mixer.setTime(0.12);
+  targetRig.updateMatrixWorld(true);
+  hip.getWorldPosition(hipAtMid);
+  assert.ok(Math.abs(hipAtMid.x - hipAt0.x) < 0.02, 'Hip X must not drift horizontally');
+  assert.ok(Math.abs(hipAtMid.z - hipAt0.z) < 0.02, 'Hip Z must not drift horizontally');
+
+  mixer.setTime(0.45);
+  targetRig.updateMatrixWorld(true);
+  qAtApex.copy(lThigh.quaternion);
+  assert.ok(qAt0.angleTo(qAtApex) > 0.25, 'Expected substantial thigh articulation during jump tuck');
+
+  // Incompatible empty clip must fail explicitly with diagnostic reason
+  const badRes = retargetMixamoClipToSoldier(
+    {
+      scene: targetRig,
+      idleClip: null,
+      normalizedScale: 1,
+      offsetX: 0,
+      offsetY: 0,
+      offsetZ: 0,
+    },
+    new THREE.Group(),
+    new THREE.AnimationClip('empty', 1.0, []),
+    { clipName: 'empty' }
+  );
+  assert.equal(badRes.meta.compatible, false);
+  assert.ok(badRes.meta.reason && badRes.meta.reason.length > 0);
+});
+
+test('CharacterRenderer resolves animation state machine priorities cleanly', () => {
+  assert.equal(CharacterRenderer.resolveAnimState(0, false, {}), 'idle');
+  assert.equal(CharacterRenderer.resolveAnimState(4.2, false, {}), 'walk');
+  assert.equal(CharacterRenderer.resolveAnimState(7.4, true, {}), 'sprint');
+  assert.equal(CharacterRenderer.resolveAnimState(2.5, false, { isCrouching: true }), 'crouch');
+  assert.equal(CharacterRenderer.resolveAnimState(5.0, true, { isJumping: true, isCrouching: true }), 'jump');
+  assert.equal(CharacterRenderer.resolveAnimState(1.2, false, { isProne: true, isJumping: true }), 'prone');
+});
+
 
 

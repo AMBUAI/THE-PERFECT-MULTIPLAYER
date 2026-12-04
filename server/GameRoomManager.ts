@@ -1856,6 +1856,7 @@ export class GameRoomManager {
       isSprinting: false,
       isCrouching: false,
       isProne: false,
+      isJumping: false,
       isDead: false,
       kills: 0,
       deaths: 0,
@@ -1968,6 +1969,7 @@ export class GameRoomManager {
       isSprinting: false,
       isCrouching: false,
       isProne: false,
+      isJumping: false,
       isDead: false,
       kills: 0,
       deaths: 0,
@@ -2154,6 +2156,7 @@ export class GameRoomManager {
       player.state.isCrouching = false;
       player.state.isProne = false;
       player.state.isSliding = false;
+      player.state.isJumping = false;
       player.state.loadoutSlots = loadout;
       player.state.carriedAttachments = [];
       player.state.activeAttachments = [];
@@ -2255,6 +2258,7 @@ export class GameRoomManager {
     player.state.isCrouching = false;
     player.state.isProne = false;
     player.state.isSliding = false;
+    player.state.isJumping = false;
     player.state.loadoutSlots = loadout;
     player.state.carriedAttachments = [];
     player.state.activeAttachments = [];
@@ -3067,6 +3071,7 @@ export class GameRoomManager {
     p.state.isCrouching = !!input.isCrouching;
     p.state.isProne = !!input.isProne;
     p.state.isSliding = activeSlide;
+    p.state.isJumping = !onLadder && finalY > supportY + 0.14;
 
     if (input.isReloading && !p.state.isReloading && p.state.reserveAmmo > 0) {
       const magCap = getEffectiveMagSize(p.state.weaponId, p.state.activeAttachments);

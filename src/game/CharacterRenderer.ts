@@ -4,9 +4,11 @@ import { ProceduralTextures } from './ProceduralTextures.ts';
 import {
   instantiateGltfSoldier,
   getCrouchAnimationData,
+  getJumpAnimationData,
   BoneAxisBinding,
   SoldierRigBindings,
 } from './SoldierModelLoader.ts';
+import type { SoldierAnimState } from './AnimationManifest.ts';
 
 export interface OperatorCharacter {
   root: THREE.Group;
@@ -24,12 +26,17 @@ export interface OperatorCharacter {
   mixer?: THREE.AnimationMixer | null;
   idleAction?: THREE.AnimationAction | null;
   crouchAction?: THREE.AnimationAction | null;
+  jumpAction?: THREE.AnimationAction | null;
+  animState?: SoldierAnimState;
   crouchBlend?: number;
+  jumpBlend?: number;
+  wasJumping?: boolean;
   crouchDropY?: number;
   standingWeaponPos?: THREE.Vector3;
   standingWeaponQuat?: THREE.Quaternion;
   rig?: SoldierRigBindings;
   lastAnimTime?: number;
+  lodAccumulator?: number;
 }
 
 const _qDelta = new THREE.Quaternion();
@@ -98,12 +105,17 @@ export class CharacterRenderer {
         mixer: gltfSoldier.mixer,
         idleAction: gltfSoldier.idleAction,
         crouchAction: gltfSoldier.crouchAction,
+        jumpAction: gltfSoldier.jumpAction,
+        animState: 'idle',
         crouchBlend: 0,
+        jumpBlend: 0,
+        wasJumping: false,
         crouchDropY: gltfSoldier.crouchDropY,
         standingWeaponPos: gltfSoldier.standingWeaponPos,
         standingWeaponQuat: gltfSoldier.standingWeaponQuat,
         rig: gltfSoldier.rig,
         lastAnimTime: 0,
+        lodAccumulator: 0,
       };
     }
 
@@ -560,6 +572,22 @@ export class CharacterRenderer {
     };
   }
 
+  public static resolveAnimState(
+    speed: number,
+    isSprinting: boolean,
+    options: {
+      isCrouching?: boolean;
+      isProne?: boolean;
+      isJumping?: boolean;
+    }
+  ): SoldierAnimState {
+    if (options.isProne) return 'prone';
+    if (options.isJumping) return 'jump';
+    if (options.isCrouching) return 'crouch';
+    if (speed > 0.05) return isSprinting ? 'sprint' : 'walk';
+    return 'idle';
+  }
+
   public static animateLocomotion(
     char: OperatorCharacter,
     speed: number,
@@ -573,6 +601,7 @@ export class CharacterRenderer {
       isAiming?: boolean;
       pitch?: number;
       dt?: number;
+      distanceSq?: number;
     } = {}
   ) {
     const pitch = options.pitch ?? 0;
@@ -588,7 +617,7 @@ export class CharacterRenderer {
           : 0.016;
       char.lastAnimTime = time;
 
-      // Lazily attach the retargeted Crouch_Alert clip onto this original soldier once downloaded
+      // Lazily attach the retargeted Crouch_Alert and Jump_Up clips once background downloads finish
       if (char.mixer && !char.crouchAction) {
         const { clip, dropY } = getCrouchAnimationData();
         if (clip) {
@@ -600,9 +629,44 @@ export class CharacterRenderer {
           char.crouchDropY = dropY;
         }
       }
+      if (char.mixer && !char.jumpAction) {
+        const { clip } = getJumpAnimationData();
+        if (clip) {
+          const jumpAction = char.mixer.clipAction(clip);
+          jumpAction.setLoop(THREE.LoopOnce, 1);
+          jumpAction.clampWhenFinished = true;
+          jumpAction.setEffectiveWeight(0);
+          jumpAction.play();
+          char.jumpAction = jumpAction;
+        }
+      }
 
-      const targetCrouchBlend =
-        options.isCrouching && !options.isProne && !options.isJumping ? 1 : 0;
+      const activeState = CharacterRenderer.resolveAnimState(speed, isSprinting, options);
+      char.animState = activeState;
+
+      // Restart one-shot Jump_Up clip strictly on grounded -> airborne transition
+      const isJumpState = activeState === 'jump';
+      if (isJumpState && !char.wasJumping && char.jumpAction) {
+        char.jumpAction.reset();
+        char.jumpAction.setLoop(THREE.LoopOnce, 1);
+        char.jumpAction.clampWhenFinished = true;
+        char.jumpAction.play();
+      }
+      char.wasJumping = isJumpState;
+
+      const hasJumpClip = Boolean(char.jumpAction);
+      const hasCrouchClip = Boolean(char.crouchAction);
+
+      const targetJumpBlend = isJumpState && hasJumpClip ? 1 : 0;
+      const jumpBlend = THREE.MathUtils.damp(
+        char.jumpBlend ?? 0,
+        targetJumpBlend,
+        isJumpState ? 20 : 14,
+        dt
+      );
+      char.jumpBlend = jumpBlend;
+
+      const targetCrouchBlend = activeState === 'crouch' ? 1 : 0;
       const crouchBlend = THREE.MathUtils.damp(
         char.crouchBlend ?? 0,
         targetCrouchBlend,
@@ -611,21 +675,36 @@ export class CharacterRenderer {
       );
       char.crouchBlend = crouchBlend;
 
-      const hasCrouchClip = Boolean(char.crouchAction);
-      const activeClipBlend = hasCrouchClip ? crouchBlend : 0;
+      // Partition normalized mixer weights cleanly across (jump, crouch, idle) so sum === 1.0
+      const jumpWeight = hasJumpClip ? jumpBlend : 0;
+      const crouchWeight = (hasCrouchClip ? crouchBlend : 0) * (1 - jumpWeight);
+      const idleWeight = Math.max(0, 1 - jumpWeight - crouchWeight);
 
       if (char.idleAction) {
-        char.idleAction.setEffectiveWeight(1 - activeClipBlend);
+        char.idleAction.setEffectiveWeight(idleWeight);
       }
       if (char.crouchAction) {
-        // Slightly slow down crouch-alert breathing while crouch-walking so legs can layer cleanly
         char.crouchAction.timeScale = isMoving ? 0.65 : 1.0;
-        char.crouchAction.setEffectiveWeight(activeClipBlend);
+        char.crouchAction.setEffectiveWeight(crouchWeight);
+      }
+      if (char.jumpAction) {
+        char.jumpAction.setEffectiveWeight(jumpWeight);
       }
 
-      // Advance AnimationMixer (blending Mark_Idle_Pose <-> retargeted Crouch_Alert)
+      // Advance AnimationMixer (with gentle LOD throttling for distant peers > 38m)
       if (char.mixer) {
-        char.mixer.update(dt);
+        const isDistant = options.distanceSq !== undefined && options.distanceSq > 38 * 38;
+        if (isDistant && !isJumpState) {
+          char.lodAccumulator = (char.lodAccumulator ?? 0) + dt;
+          if (char.lodAccumulator >= 0.04) {
+            char.mixer.update(char.lodAccumulator);
+            char.lodAccumulator = 0;
+          }
+        } else {
+          const stepDt = dt + (char.lodAccumulator ?? 0);
+          char.lodAccumulator = 0;
+          char.mixer.update(stepDt);
+        }
       }
 
       const { rig, bodyPivot, basePivotPos } = char;
@@ -641,7 +720,7 @@ export class CharacterRenderer {
         rig.rightHand &&
         rig.leftHand
       ) {
-        if (activeClipBlend > 0.01) {
+        if (crouchWeight > 0.01) {
           char.root.updateMatrixWorld(true);
           char.root.getWorldQuaternion(_qRootWorld);
           rig.rightHand.getWorldPosition(_vRightHand);
@@ -671,13 +750,13 @@ export class CharacterRenderer {
 
             char.weaponMount.quaternion
               .copy(char.standingWeaponQuat)
-              .slerp(_qCrouchWeaponLocal, activeClipBlend);
+              .slerp(_qCrouchWeaponLocal, crouchWeight);
 
             // Center pistol grip inside R_Hand while barrel aims directly through L_Hand
             _vCrouchWeaponPos.set(0, 0, 0);
             char.weaponMount.position
               .copy(char.standingWeaponPos)
-              .lerp(_vCrouchWeaponPos, activeClipBlend);
+              .lerp(_vCrouchWeaponPos, crouchWeight);
           }
         } else {
           char.weaponMount.quaternion.copy(char.standingWeaponQuat);
@@ -702,37 +781,51 @@ export class CharacterRenderer {
       // Head vertical aim tracking
       applyBoneAdditive(rig.head, -pitch * 0.42);
 
-      // 2. AIRBORNE / JUMP POSE
+      // 2. AIRBORNE / JUMP POSE (Driven by retargeted Mixamo Jump_Up FBX when loaded)
       if (options.isJumping) {
-        bodyPivot.position.y = basePivotPos.y + 0.06;
-        applyBoneAdditive(rig.spine, 0.1);
-        applyBoneAdditive(rig.leftThigh, -0.42);
-        applyBoneAdditive(rig.leftCalf, 0.68);
-        applyBoneAdditive(rig.rightThigh, 0.22);
-        applyBoneAdditive(rig.rightCalf, 0.35);
-
-        if (options.isShooting || options.isAiming) {
-          applyBoneAdditive(rig.rightUpperArm, -0.82 - pitch * 0.55 - recoilKick, 0.18);
-          applyBoneAdditive(rig.rightForearm, -0.35);
-          applyBoneAdditive(rig.leftUpperArm, -0.78 - pitch * 0.45, -0.35);
-          applyBoneAdditive(rig.leftForearm, -0.42);
+        if (hasJumpClip && jumpWeight > 0.05) {
+          // Retargeted Jump_Up clip already drives pelvis + legs + torso jump arc; layer aim/shoot on upper body only
+          if (options.isShooting || options.isAiming) {
+            applyBoneAdditive(rig.spineUpper, -pitch * 0.35 - recoilKick * 0.2);
+            applyBoneAdditive(rig.rightUpperArm, -0.52 - pitch * 0.48 - recoilKick, 0.14);
+            applyBoneAdditive(rig.rightForearm, -0.25);
+            applyBoneAdditive(rig.leftUpperArm, -0.48 - pitch * 0.4, -0.28);
+            applyBoneAdditive(rig.leftForearm, -0.32);
+          }
         } else {
-          applyBoneAdditive(rig.leftUpperArm, -0.42, 0, 0.22);
-          applyBoneAdditive(rig.rightUpperArm, -0.48, 0, -0.18);
+          // Procedural airborne fallback strictly while Jump_Up FBX is downloading
+          bodyPivot.position.y = basePivotPos.y + 0.06;
+          applyBoneAdditive(rig.spine, 0.1);
+          applyBoneAdditive(rig.leftThigh, -0.42);
+          applyBoneAdditive(rig.leftCalf, 0.68);
+          applyBoneAdditive(rig.rightThigh, 0.22);
+          applyBoneAdditive(rig.rightCalf, 0.35);
+
+          if (options.isShooting || options.isAiming) {
+            applyBoneAdditive(rig.rightUpperArm, -0.82 - pitch * 0.55 - recoilKick, 0.18);
+            applyBoneAdditive(rig.rightForearm, -0.35);
+            applyBoneAdditive(rig.leftUpperArm, -0.78 - pitch * 0.45, -0.35);
+            applyBoneAdditive(rig.leftForearm, -0.42);
+          } else {
+            applyBoneAdditive(rig.leftUpperArm, -0.42, 0, 0.22);
+            applyBoneAdditive(rig.rightUpperArm, -0.48, 0, -0.18);
+          }
         }
         return;
       }
 
+      const standingFactor = Math.max(0, 1 - crouchWeight - jumpWeight);
+
       // 3. CROUCHING vs WALKING / SPRINTING vs IDLE
-      if (hasCrouchClip && crouchBlend > 0.01) {
+      if (hasCrouchClip && crouchWeight > 0.01) {
         // Apply calibrated hip-to-ground offset for the retargeted Crouch_Alert pose
         const dropY = char.crouchDropY ?? -0.44;
         const crouchWalkBob = isMoving ? Math.abs(Math.sin(time * 9.0)) * 0.022 : 0;
-        bodyPivot.position.y = basePivotPos.y + dropY * crouchBlend + crouchWalkBob * crouchBlend;
+        bodyPivot.position.y = basePivotPos.y + dropY * crouchWeight + crouchWalkBob * crouchWeight;
 
         // Keep crouched legs stepping subtly when moving while crouched; stationary stays 100% faithful to Crouch_Alert
         if (isMoving) {
-          const swing = Math.sin(time * 9.0) * 0.34 * crouchBlend;
+          const swing = Math.sin(time * 9.0) * 0.34 * crouchWeight;
           applyBoneAdditive(rig.leftThigh, swing);
           applyBoneAdditive(rig.leftCalf, Math.max(0, -swing) * 0.55);
           applyBoneAdditive(rig.rightThigh, -swing);
@@ -741,7 +834,7 @@ export class CharacterRenderer {
 
         // Subtle torso pitch & recoil kick on top of Crouch_Alert without fighting the two-handed crouch stance
         if (Math.abs(pitch) > 1e-3 || recoilKick > 1e-3) {
-          applyBoneAdditive(rig.spineUpper, (-pitch * 0.35 - recoilKick * 0.22) * crouchBlend);
+          applyBoneAdditive(rig.spineUpper, (-pitch * 0.35 - recoilKick * 0.22) * crouchWeight);
         }
       } else if (options.isCrouching) {
         // Fallback procedural crouch only while crouch GLB is still downloading
@@ -755,28 +848,32 @@ export class CharacterRenderer {
         applyBoneAdditive(rig.leftCalf, 1.05 - swing * 0.45);
         applyBoneAdditive(rig.rightThigh, -0.52 - swing);
         applyBoneAdditive(rig.rightCalf, 0.88 + swing * 0.45);
-      } else if (isMoving) {
+      } else if (isMoving && standingFactor > 0.02) {
         const freq = isSprinting ? 16.5 : 10.5;
-        const amp = isSprinting ? 0.66 : 0.42;
+        const amp = (isSprinting ? 0.66 : 0.42) * standingFactor;
         const swing = Math.sin(time * freq) * amp;
 
         bodyPivot.position.y =
           basePivotPos.y +
-          (isSprinting ? Math.abs(Math.sin(time * freq)) * 0.04 : Math.abs(Math.sin(time * freq)) * 0.016);
+          (isSprinting ? Math.abs(Math.sin(time * freq)) * 0.04 : Math.abs(Math.sin(time * freq)) * 0.016) *
+            standingFactor;
 
         // Lean torso subtly into stride
-        applyBoneAdditive(rig.spine, isSprinting ? 0.14 : 0.04);
-        applyBoneAdditive(rig.spineUpper, isSprinting ? 0.08 : 0.02, Math.cos(time * freq) * 0.05);
+        applyBoneAdditive(rig.spine, (isSprinting ? 0.14 : 0.04) * standingFactor);
+        applyBoneAdditive(
+          rig.spineUpper,
+          (isSprinting ? 0.08 : 0.02) * standingFactor,
+          Math.cos(time * freq) * 0.05 * standingFactor
+        );
 
         // Swing thighs and flex knees naturally on backswing
         applyBoneAdditive(rig.leftThigh, swing);
-        applyBoneAdditive(rig.leftCalf, Math.max(0, -swing) * 0.85 + 0.1);
+        applyBoneAdditive(rig.leftCalf, (Math.max(0, -swing) * 0.85 + 0.1) * standingFactor);
         applyBoneAdditive(rig.rightThigh, -swing);
-        applyBoneAdditive(rig.rightCalf, Math.max(0, swing) * 0.85 + 0.1);
+        applyBoneAdditive(rig.rightCalf, (Math.max(0, swing) * 0.85 + 0.1) * standingFactor);
       }
 
-      // 4. ARMS & WEAPON POSTURE (scaled down by standingFactor when Crouch_Alert owns the upper-body pose)
-      const standingFactor = hasCrouchClip ? 1 - crouchBlend : 1;
+      // 4. ARMS & WEAPON POSTURE (scaled down by standingFactor when Crouch_Alert or Jump_Up owns the upper-body pose)
       if (standingFactor > 0.02) {
         const armSwing = isMoving
           ? Math.sin(time * (isSprinting ? 16.5 : 10.5)) * (isSprinting ? 0.48 : 0.18)

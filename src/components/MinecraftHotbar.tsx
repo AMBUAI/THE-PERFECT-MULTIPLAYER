@@ -1,0 +1,298 @@
+import React from 'react';
+import { Backpack } from 'lucide-react';
+import { PlayerNetworkState } from '../../shared/types.ts';
+import {
+  FOOD_CATALOG,
+  STARTER_MELEE_ID,
+  STARTER_PISTOL_ID,
+  STARTER_SECONDARY_ID,
+  STARTER_WEAPON_ID,
+  WEAPON_CATALOG,
+} from '../../shared/weapons.ts';
+import { ItemThumbnail } from './ItemThumbnail.tsx';
+import { getRarityTheme } from '../game/ItemIconRegistry.ts';
+
+interface MinecraftHotbarProps {
+  playerState: PlayerNetworkState | null;
+  activeWeaponId: string;
+  onSwitchSlot: (slot: number) => void;
+  onGrenade: () => void;
+  onMedkit: () => void;
+  onFood?: () => void;
+  onOpenBackpack: (focusCategory?: 'gun' | 'melee' | 'grenade' | 'medkit' | 'food' | 'card' | 'cipher') => void;
+  opacity?: number;
+  offsetX?: number;
+  offsetY?: number;
+  scale?: number;
+  highContrast?: boolean;
+}
+
+export const MinecraftHotbar: React.FC<MinecraftHotbarProps> = ({
+  playerState,
+  activeWeaponId,
+  onSwitchSlot,
+  onGrenade,
+  onMedkit,
+  onFood,
+  onOpenBackpack,
+  opacity = 1,
+  offsetX = 0,
+  offsetY = 0,
+  scale = 1,
+  highContrast = false,
+}) => {
+  const slotWepIds = [
+    playerState?.loadoutSlots?.[0] ?? (playerState?.weaponSlot === 0 ? activeWeaponId : STARTER_WEAPON_ID),
+    playerState?.loadoutSlots?.[1] ?? (playerState?.weaponSlot === 1 ? activeWeaponId : STARTER_SECONDARY_ID),
+    playerState?.loadoutSlots?.[2] ?? (playerState?.weaponSlot === 2 ? activeWeaponId : STARTER_PISTOL_ID),
+    playerState?.loadoutSlots?.[3] ?? (playerState?.weaponSlot === 3 ? activeWeaponId : STARTER_MELEE_ID),
+  ];
+
+  const activeSlot = playerState?.weaponSlot ?? 0;
+  const activeWep = WEAPON_CATALOG[activeWeaponId] || WEAPON_CATALOG[STARTER_WEAPON_ID];
+  const grenadesCount = playerState?.grenades ?? 0;
+  const medkitsCount = playerState?.medkits ?? 0;
+  const foodQueue = playerState?.foodQueue || [];
+  const foodCount = playerState?.foodCount ?? foodQueue.length ?? 0;
+  const nextFoodId = playerState?.nextFoodId || foodQueue[0] || 'mre_ration';
+  const nextFoodDef = FOOD_CATALOG[nextFoodId];
+  const hasKeycard = !!playerState?.hasKeycard;
+  const discoveredCode = playerState?.discoveredCode;
+
+  const totalCarriedGear =
+    grenadesCount +
+    medkitsCount +
+    foodCount +
+    (hasKeycard ? 1 : 0) +
+    (discoveredCode ? 1 : 0);
+
+  const slotBaseClass =
+    'relative w-9 h-9 sm:w-11 sm:h-11 rounded-[4px] flex items-center justify-center shrink-0 transition duration-100 touch-manipulation select-none active:scale-95 border-2 shadow-[inset_2px_2px_0_rgba(0,0,0,0.78),inset_-2px_-2px_0_rgba(255,255,255,0.08)]';
+
+  return (
+    <div
+      className="absolute bottom-2.5 sm:bottom-4 left-[152px] right-[282px] lg:left-1/2 lg:right-auto lg:-translate-x-1/2 flex flex-col items-center gap-1 pointer-events-none z-30"
+      onTouchStart={(e) => e.stopPropagation()}
+    >
+      <div
+        className="flex flex-col items-center gap-1 max-w-full origin-bottom"
+        style={{
+          opacity,
+          transform:
+            offsetX !== 0 || offsetY !== 0 || scale !== 1
+              ? `translate(${offsetX}px, ${offsetY}px) scale(${scale})`
+              : undefined,
+        }}
+      >
+      {/* Active Item Caption */}
+      <div className={`hidden sm:flex items-center gap-2 px-2.5 py-0.5 rounded bg-neutral-950/85 border text-[10px] font-mono text-neutral-200 shadow-md whitespace-nowrap ${highContrast ? 'border-white/60' : 'border-white/10'}`}>
+        <span className="font-bold text-amber-300">{activeWep.name}</span>
+        {activeWep.category !== 'melee' && (
+          <span className="text-neutral-400 tabular-nums">
+            {playerState?.ammo ?? activeWep.magazineSize}/{playerState?.reserveAmmo ?? activeWep.reserveAmmo}
+          </span>
+        )}
+      </div>
+
+      {/* Minecraft-Style Segmented Slot Strip */}
+      <div className={`pointer-events-auto max-w-full overflow-x-auto bg-neutral-900/95 backdrop-blur-md border-2 shadow-[0_8px_24px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.14)] rounded-md p-1 flex items-center gap-1 ${highContrast ? 'border-white/75' : 'border-neutral-600/80'}`}>
+        {/* GUNS (Slots 1-3) + MELEE (Slot 4) */}
+        {[
+          { slot: 0, key: '1', role: 'PRI', id: slotWepIds[0], empty: !slotWepIds[0] },
+          { slot: 1, key: '2', role: 'SEC', id: slotWepIds[1], empty: !slotWepIds[1] },
+          { slot: 2, key: '3', role: 'PISTOL', id: slotWepIds[2], empty: !slotWepIds[2] },
+          { slot: 3, key: '4', role: 'MELEE', id: slotWepIds[3], empty: !slotWepIds[3] },
+        ].map((item) => {
+          const isSelected = activeSlot === item.slot;
+          const wep = item.id ? WEAPON_CATALOG[item.id] : undefined;
+          const rarity = wep ? getRarityTheme(wep.rarity) : null;
+
+          return (
+            <button
+              key={item.slot}
+              type="button"
+              disabled={item.empty}
+              onClick={() => onSwitchSlot(item.slot)}
+              title={wep ? `[${item.key}] ${wep.name} (${item.role})` : `[${item.key}] Empty`}
+              className={`${slotBaseClass} ${
+                isSelected
+                  ? 'bg-neutral-700 border-amber-300 shadow-[0_0_0_1px_#fbbf24,inset_2px_2px_0_rgba(255,255,255,0.15)]'
+                  : item.empty
+                  ? 'bg-neutral-950/90 border-neutral-800 cursor-default'
+                  : 'bg-neutral-800/95 border-neutral-600 hover:border-neutral-300'
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 left-1 text-[8px] font-mono font-black leading-none ${
+                  isSelected ? 'text-amber-300' : 'text-neutral-400'
+                }`}
+              >
+                {item.key}
+              </span>
+              {rarity && !item.empty && (
+                <span
+                  className={`absolute top-0.5 right-0.5 text-[7px] font-mono font-black leading-none ${rarity.textClass}`}
+                  title={rarity.label}
+                >
+                  {rarity.symbol}
+                </span>
+              )}
+              {item.id ? (
+                <ItemThumbnail itemId={item.id} size="md" className="p-0.5" />
+              ) : (
+                <span className="text-[8px] font-mono text-neutral-600 uppercase">{item.role}</span>
+              )}
+              <span className="sr-only">{wep?.name || item.role}</span>
+            </button>
+          );
+        })}
+
+        <div className="w-[2px] h-7 sm:h-8 bg-neutral-700/80 mx-0.5 shrink-0" />
+
+        {/* GRENADES SLOT */}
+        <button
+          type="button"
+          onClick={onGrenade}
+          disabled={grenadesCount <= 0}
+          title={grenadesCount > 0 ? `[G] M67 Frag Grenade (x${grenadesCount})` : '[G] No Grenades'}
+          className={`${slotBaseClass} ${
+            grenadesCount > 0
+              ? 'bg-neutral-800/95 border-neutral-600 hover:border-amber-400'
+              : 'bg-neutral-950/90 border-neutral-800 cursor-default'
+          }`}
+        >
+          <span className="absolute top-0.5 left-1 text-[8px] font-mono font-black text-neutral-400 leading-none">
+            G
+          </span>
+          <ItemThumbnail itemId="frag_grenade" size="sm" dimmed={grenadesCount <= 0} />
+          <span
+            className={`absolute bottom-0.5 right-1 text-[9px] font-mono font-black tabular-nums leading-none drop-shadow ${
+              grenadesCount > 0 ? 'text-white' : 'text-neutral-600'
+            }`}
+          >
+            {grenadesCount}
+          </span>
+        </button>
+
+        {/* MEDKIT SLOT */}
+        <button
+          type="button"
+          onClick={onMedkit}
+          disabled={medkitsCount <= 0}
+          title={medkitsCount > 0 ? `[H] Field Trauma Medkit (x${medkitsCount})` : '[H] No Medkits'}
+          className={`${slotBaseClass} ${
+            medkitsCount > 0
+              ? 'bg-neutral-800/95 border-neutral-600 hover:border-emerald-400'
+              : 'bg-neutral-950/90 border-neutral-800 cursor-default'
+          }`}
+        >
+          <span className="absolute top-0.5 left-1 text-[8px] font-mono font-black text-neutral-400 leading-none">
+            H
+          </span>
+          <ItemThumbnail itemId="medkit" size="sm" dimmed={medkitsCount <= 0} />
+          <span
+            className={`absolute bottom-0.5 right-1 text-[9px] font-mono font-black tabular-nums leading-none drop-shadow ${
+              medkitsCount > 0 ? 'text-emerald-300' : 'text-neutral-600'
+            }`}
+          >
+            {medkitsCount}
+          </span>
+        </button>
+
+        {/* FOOD / DRINK SLOT */}
+        <button
+          type="button"
+          onClick={() => onFood?.()}
+          disabled={foodCount <= 0}
+          title={
+            foodCount > 0 && nextFoodDef
+              ? `[X] ${nextFoodDef.name} (+${nextFoodDef.healAmount} HP) (x${foodCount})`
+              : '[X] No Rations'
+          }
+          className={`${slotBaseClass} ${
+            foodCount > 0
+              ? 'bg-neutral-800/95 border-neutral-600 hover:border-lime-400'
+              : 'bg-neutral-950/90 border-neutral-800 cursor-default'
+          }`}
+        >
+          <span className="absolute top-0.5 left-1 text-[8px] font-mono font-black text-neutral-400 leading-none">
+            X
+          </span>
+          <ItemThumbnail itemId={nextFoodId} size="sm" dimmed={foodCount <= 0} />
+          <span
+            className={`absolute bottom-0.5 right-1 text-[9px] font-mono font-black tabular-nums leading-none drop-shadow ${
+              foodCount > 0 ? 'text-lime-300' : 'text-neutral-600'
+            }`}
+          >
+            {foodCount}
+          </span>
+        </button>
+
+        {/* VAULT KEYCARD SLOT */}
+        <button
+          type="button"
+          onClick={() => onOpenBackpack('card')}
+          title={hasKeycard ? 'B-3 Security Keycard (In Backpack)' : 'No Vault Keycard'}
+          className={`${slotBaseClass} ${
+            hasKeycard
+              ? 'bg-emerald-950/80 border-emerald-400/80 hover:border-emerald-300'
+              : 'bg-neutral-950/90 border-neutral-800 hover:border-neutral-600'
+          }`}
+        >
+          <span className="absolute top-0.5 left-0.5 text-[7px] font-mono font-black text-neutral-400 leading-none">
+            ID
+          </span>
+          <ItemThumbnail itemId="keycard" size="sm" dimmed={!hasKeycard} />
+          <span
+            className={`absolute bottom-0.5 right-1 text-[8px] font-mono font-black leading-none ${
+              hasKeycard ? 'text-emerald-300' : 'text-neutral-600'
+            }`}
+          >
+            {hasKeycard ? '1' : '0'}
+          </span>
+        </button>
+
+        {/* CIPHER PAPER SLOT */}
+        <button
+          type="button"
+          onClick={() => onOpenBackpack('cipher')}
+          title={discoveredCode ? `Cipher Paper: Code ${discoveredCode}` : 'No Cipher Paper'}
+          className={`${slotBaseClass} ${
+            discoveredCode
+              ? 'bg-amber-950/80 border-amber-400/80 hover:border-amber-300'
+              : 'bg-neutral-950/90 border-neutral-800 hover:border-neutral-600'
+          }`}
+        >
+          <span className="absolute top-0.5 left-0.5 text-[7px] font-mono font-black text-neutral-400 leading-none">
+            CD
+          </span>
+          <ItemThumbnail itemId="cipher_paper" size="sm" dimmed={!discoveredCode} />
+          {discoveredCode && (
+            <span className="absolute bottom-0.5 inset-x-0.5 text-center text-[7px] font-mono font-black text-amber-200 bg-black/75 rounded-[2px] tabular-nums leading-tight">
+              {discoveredCode}
+            </span>
+          )}
+        </button>
+
+        <div className="w-[2px] h-7 sm:h-8 bg-neutral-700/80 mx-0.5 shrink-0" />
+
+        {/* VIRTUAL BACKPACK TOGGLE SLOT */}
+        <button
+          type="button"
+          onClick={() => onOpenBackpack()}
+          title="Open Virtual Backpack [B / I]"
+          className={`${slotBaseClass} bg-amber-950/75 border-amber-500/70 hover:border-amber-300 text-amber-300`}
+        >
+          <span className="absolute top-0.5 left-1 text-[8px] font-mono font-black text-amber-400 leading-none">
+            B
+          </span>
+          <Backpack className="w-4 h-4 sm:w-5 sm:h-5" />
+          <span className="absolute bottom-0.5 right-1 text-[8px] font-mono font-black text-white tabular-nums leading-none">
+            {totalCarriedGear}
+          </span>
+        </button>
+      </div>
+      </div>
+    </div>
+  );
+};

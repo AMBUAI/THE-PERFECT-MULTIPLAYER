@@ -1,0 +1,6 @@
+{
+  "name": "The Perfect Multiplayer",
+  "description": "A high-performance 3D mobile-first multiplayer tactical FPS shooter with server-authoritative combat, 10 distinct maps, 80 weapons, and real-time rooms.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

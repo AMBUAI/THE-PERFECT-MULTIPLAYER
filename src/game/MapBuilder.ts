@@ -168,17 +168,19 @@ export class MapBuilder {
     brickAo.repeat.set(3, 2);
 
     // Realistic PBR Materials
+    const isSnowMap = mapId === 'snow_base';
     const groundColorHex = parseInt(meta.groundColor.replace('#', '0x'));
     const groundMat = new THREE.MeshStandardMaterial({
       color: groundColorHex,
       map: groundTex,
       normalMap: groundNormal,
-      normalScale: new THREE.Vector2(0.9, 0.9),
+      normalScale: new THREE.Vector2(isSnowMap ? 1.1 : 0.9, isSnowMap ? 1.1 : 0.9),
       roughnessMap: groundRoughness,
-      roughness: 0.92,
-      metalness: 0.04,
+      roughness: isSnowMap ? 0.98 : 0.92,
+      metalness: isSnowMap ? 0.0 : 0.04,
       aoMap: groundAo,
-      aoMapIntensity: 0.65,
+      aoMapIntensity: isSnowMap ? 0.85 : 0.65,
+      envMapIntensity: isSnowMap ? 0.22 : 0.65,
     });
 
     const concreteMat = new THREE.MeshStandardMaterial({
@@ -186,10 +188,11 @@ export class MapBuilder {
       normalMap: concreteNormal,
       normalScale: new THREE.Vector2(1.0, 1.0),
       roughnessMap: concreteRoughness,
-      roughness: 0.88,
-      metalness: 0.08,
+      roughness: 0.9,
+      metalness: 0.06,
       aoMap: concreteAo,
-      aoMapIntensity: 0.72,
+      aoMapIntensity: 0.78,
+      envMapIntensity: isSnowMap ? 0.32 : 0.68,
     });
 
     const sandbagMat = new THREE.MeshStandardMaterial({
@@ -1467,12 +1470,12 @@ export class MapBuilder {
       const hctx = helipadCanvas.getContext('2d');
       if (hctx) {
         hctx.clearRect(0, 0, 256, 256);
-        hctx.strokeStyle = mapId === 'snow_base' ? '#38bdf8' : mapId === 'underground_bunker' ? '#f59e0b' : '#eab308';
+        hctx.strokeStyle = mapId === 'snow_base' ? '#0284c7' : mapId === 'underground_bunker' ? '#f59e0b' : '#eab308';
         hctx.lineWidth = 14;
         hctx.beginPath();
         hctx.arc(128, 128, 108, 0, Math.PI * 2);
         hctx.stroke();
-        hctx.fillStyle = mapId === 'snow_base' ? '#7dd3fc' : '#facc15';
+        hctx.fillStyle = mapId === 'snow_base' ? '#38bdf8' : '#facc15';
         hctx.fillRect(72, 62, 24, 132);
         hctx.fillRect(160, 62, 24, 132);
         hctx.fillRect(72, 116, 112, 24);
@@ -1690,7 +1693,7 @@ export class MapBuilder {
       layout.biomeFoliage.boulderStyle === 'sandstone'
         ? [0xb59062, 0xa37e52]
         : layout.biomeFoliage.boulderStyle === 'arctic'
-        ? [0x7d8a96, 0x9eb2c4]
+        ? [0x4c5866, 0x627180]
         : layout.biomeFoliage.boulderStyle === 'mossy'
         ? [0x5d6456, 0x4b5743]
         : [0x6b6f75, 0x56595e];
@@ -1702,10 +1705,11 @@ export class MapBuilder {
         color: 0xffffff,
         normalMap: ProceduralTextures.getGroundNormalMap(),
         normalScale: new THREE.Vector2(1.15, 1.15),
-        roughness: 0.94,
+        roughness: 0.96,
         metalness: 0.02,
         aoMap: ProceduralTextures.getGroundAoMap(),
-        aoMapIntensity: 0.65,
+        aoMapIntensity: 0.72,
+        envMapIntensity: mapId === 'snow_base' ? 0.28 : 0.6,
       });
       const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rocks.length * 2);
       rockInst.castShadow = true;
@@ -1750,6 +1754,7 @@ export class MapBuilder {
         metalness: 0.03,
         aoMap: ProceduralTextures.getGroundAoMap(),
         aoMapIntensity: 0.62,
+        envMapIntensity: mapId === 'snow_base' ? 0.28 : 0.6,
       });
       const bInst = new THREE.InstancedMesh(bGeo, bMat, smallBoulders.length * 2);
       bInst.castShadow = true;
@@ -1797,7 +1802,12 @@ export class MapBuilder {
       trunkInst.receiveShadow = true;
 
       const leafGeo = this.ensureAoUv2(new THREE.ConeGeometry(2.6, 2.5, 8));
-      const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.02 });
+      const leafMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.92,
+        metalness: 0.02,
+        envMapIntensity: mapId === 'snow_base' ? 0.24 : 0.55,
+      });
       const leafInst = new THREE.InstancedMesh(leafGeo, leafMat, trees.length * 4);
       leafInst.castShadow = true;
       leafInst.receiveShadow = true;
@@ -1819,7 +1829,7 @@ export class MapBuilder {
           dummy.updateMatrix();
           leafInst.setMatrixAt(leafIdx, dummy.matrix);
           if (isSnow && tier >= 2) {
-            colorTmp.setHex(0xcbd5e1);
+            colorTmp.setHex(0x8294a6);
           } else {
             colorTmp.setHex(isSnow ? 0x264437 : 0x1e3f20).offsetHSL(((i % 3) - 1) * 0.02, 0.04, (tier - 1.5) * 0.025);
           }

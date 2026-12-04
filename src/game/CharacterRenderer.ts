@@ -117,9 +117,10 @@ export class CharacterRenderer {
     const uniformMat = new THREE.MeshStandardMaterial({
       map: camoTex,
       normalMap: fabricNormal,
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      roughness: 0.86,
-      metalness: 0.04,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      roughness: 0.9,
+      metalness: 0.02,
+      envMapIntensity: camo === 'arctic' ? 0.26 : 0.42,
     });
 
     const vestTex = ProceduralTextures.getCamoTexture(camo);
@@ -128,18 +129,20 @@ export class CharacterRenderer {
       map: vestTex,
       normalMap: armorNormal,
       normalScale: new THREE.Vector2(0.85, 0.85),
-      roughness: 0.72,
-      metalness: 0.14,
+      roughness: 0.8,
+      metalness: 0.08,
+      envMapIntensity: camo === 'arctic' ? 0.3 : 0.48,
     });
 
     const armorPlateColor =
-      camo === 'desert' ? 0x8f7958 : camo === 'arctic' ? 0x627383 : camo === 'woodland' ? 0x2f3a2a : 0x202429;
+      camo === 'desert' ? 0x8f7958 : camo === 'arctic' ? 0x4c5d6e : camo === 'woodland' ? 0x2f3a2a : 0x202429;
     const armorPlateMat = new THREE.MeshStandardMaterial({
       color: armorPlateColor,
       normalMap: armorNormal,
       normalScale: new THREE.Vector2(0.7, 0.7),
-      roughness: 0.58,
-      metalness: 0.25,
+      roughness: 0.64,
+      metalness: 0.2,
+      envMapIntensity: 0.45,
     });
 
     const polymerMat = new THREE.MeshStandardMaterial({

@@ -74,11 +74,11 @@ export const PWAInstallButton: React.FC = () => {
           soundEngine.playUIClick();
           install();
         }}
-        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-300 font-mono font-bold text-xs transition active:scale-95 shadow-sm touch-manipulation"
+        className="min-h-[44px] flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-300 font-mono font-bold text-xs transition active:scale-95 shadow-sm touch-manipulation whitespace-nowrap shrink-0"
         title="Install Perfect FPS as Fullscreen App"
       >
-        <Download className="w-3.5 h-3.5 text-amber-400" />
-        <span>INSTALL PWA</span>
+        <Download className="w-4 h-4 text-amber-400" />
+        <span className="hidden sm:inline">Install App</span>
       </button>
     );
   }
@@ -92,10 +92,10 @@ export const PWAInstallButton: React.FC = () => {
             soundEngine.playUIClick();
             setShowIOSGuide(true);
           }}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-300 font-mono font-bold text-xs transition active:scale-95 touch-manipulation"
+          className="min-h-[44px] flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-300 font-mono font-bold text-xs transition active:scale-95 touch-manipulation whitespace-nowrap shrink-0"
         >
-          <Smartphone className="w-3.5 h-3.5 text-amber-400" />
-          <span>INSTALL APP</span>
+          <Smartphone className="w-4 h-4 text-amber-400" />
+          <span className="hidden sm:inline">Install App</span>
         </button>
 
         {showIOSGuide && (

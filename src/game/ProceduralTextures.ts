@@ -125,7 +125,7 @@ export class ProceduralTextures {
 
   // 1. Military Camouflage Patterns (Woodland, Desert, Arctic, Urban Digital, Black Ops) & Ripstop Fabric Normal Map
   public static getCamoTexture(camo: CamoPattern): THREE.CanvasTexture {
-    return this.makeTexture(`camo_${camo}_v2`, (ctx, size) => {
+    return this.makeTexture(`camo_${camo}_v3`, (ctx, size) => {
       if (camo === 'woodland') {
         // M81 / MultiCam Woodland: mossy olive base + organic irregular patches + twig breakup
         ctx.fillStyle = '#475736';
@@ -184,11 +184,11 @@ export class ProceduralTextures {
           ctx.fillRect(this.hash(i * 41) * size, this.hash(i * 53) * size, 5 + (i % 4), 4 + (i % 3));
         }
       } else if (camo === 'arctic') {
-        // Alpine Snow Overwhite: glacier white base + angular geometric splinter shards
-        ctx.fillStyle = '#e5ecf2';
+        // Matte Alpine Tundra Disruptive: cool slate-frost cloth that never blows out under sunlight
+        ctx.fillStyle = '#97a8b8';
         ctx.fillRect(0, 0, size, size);
 
-        const shardPalette = ['#c5d3df', '#8ea3b5', '#556878', '#f7fafc'];
+        const shardPalette = ['#7e91a3', '#617487', '#435566', '#b2c2d0'];
         for (let i = 0; i < 58; i++) {
           ctx.fillStyle = shardPalette[i % shardPalette.length];
           const x = this.hash(i * 13) * size;
@@ -250,7 +250,7 @@ export class ProceduralTextures {
       }
 
       // Ripstop tactical weave micro-grid
-      ctx.strokeStyle = camo === 'arctic' ? 'rgba(60, 75, 90, 0.1)' : 'rgba(0, 0, 0, 0.16)';
+      ctx.strokeStyle = camo === 'arctic' ? 'rgba(34, 48, 62, 0.16)' : 'rgba(0, 0, 0, 0.16)';
       ctx.lineWidth = 1;
       const step = 8;
       for (let x = 0; x < size; x += step) {
@@ -809,10 +809,10 @@ export class ProceduralTextures {
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, size, size);
 
-        // Soft solar halo on upper horizon
+        // Soft solar halo on upper horizon (controlled brightness so sky never triggers HDR bloom glare)
         const sunGrad = ctx.createRadialGradient(size * 0.65, size * 0.28, 4, size * 0.65, size * 0.28, size * 0.22);
-        sunGrad.addColorStop(0, 'rgba(255, 248, 224, 0.95)');
-        sunGrad.addColorStop(0.25, 'rgba(255, 232, 185, 0.4)');
+        sunGrad.addColorStop(0, 'rgba(255, 246, 224, 0.42)');
+        sunGrad.addColorStop(0.25, 'rgba(255, 232, 185, 0.2)');
         sunGrad.addColorStop(1, 'rgba(255, 225, 180, 0)');
         ctx.fillStyle = sunGrad;
         ctx.fillRect(0, 0, size, size);

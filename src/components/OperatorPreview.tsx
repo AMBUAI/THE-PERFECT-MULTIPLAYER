@@ -93,7 +93,7 @@ export const OperatorPreview: React.FC<OperatorPreviewProps> = ({ camo, classNam
     renderer.setSize(width, height);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 0.96;
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     rendererRef.current = renderer;
@@ -121,15 +121,16 @@ export const OperatorPreview: React.FC<OperatorPreviewProps> = ({ camo, classNam
       const roomEnv = new RoomEnvironment();
       envRT = pmrem.fromScene(roomEnv, 0.04);
       scene.environment = envRT.texture;
+      scene.environmentIntensity = 0.65;
       roomEnv.dispose();
       pmrem.dispose();
     }
 
-    // Three-point tactical studio lighting rig (Warm Key + Cool Rim + Cool Fill)
-    const hemi = new THREE.HemisphereLight(0xdce8f8, 0x16191d, 0.68);
+    // Balanced three-point tactical studio lighting rig (keeps dark & arctic outfits sharp without clipping)
+    const hemi = new THREE.HemisphereLight(0xdce8f8, 0x16191d, 0.55);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xffe6c7, 2.1);
+    const keyLight = new THREE.DirectionalLight(0xffe6c7, 1.45);
     keyLight.position.set(2.6, 3.8, 3.0);
     keyLight.castShadow = !isSoftwareGl;
     const shadowSize = 1024;
@@ -145,11 +146,11 @@ export const OperatorPreview: React.FC<OperatorPreviewProps> = ({ camo, classNam
     keyLight.shadow.radius = 2.5;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x55aaff, 1.55);
+    const rimLight = new THREE.DirectionalLight(0x55aaff, 0.95);
     rimLight.position.set(-2.6, 2.4, -2.8);
     scene.add(rimLight);
 
-    const fillLight = new THREE.DirectionalLight(0x9bc4f0, 0.7);
+    const fillLight = new THREE.DirectionalLight(0x9bc4f0, 0.45);
     fillLight.position.set(-2.4, 1.5, 2.2);
     scene.add(fillLight);
 

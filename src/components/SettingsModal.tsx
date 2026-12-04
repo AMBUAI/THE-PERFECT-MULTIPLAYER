@@ -18,7 +18,6 @@ import {
   Shirt,
 } from 'lucide-react';
 import { soundEngine } from '../audio/SoundSystem.ts';
-import { LandscapeFitContainer } from './LandscapeFitContainer.tsx';
 import { HUD_LAYOUT_STORAGE_KEY, HUD_OPACITY_STORAGE_KEY } from './HudEditorModal.tsx';
 
 interface SettingsModalProps {
@@ -193,37 +192,47 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const showDashboardLinks = !!(onOpenProfile || onOpenOutfit || onOpenFriends);
 
   return (
-    <LandscapeFitContainer minWidth={1020} minHeight={640} className="z-50 bg-black/75 backdrop-blur-md">
-      <div className="w-full h-full flex items-center justify-center p-4 animate-fade-in font-sans">
-        <div className="bg-neutral-950/95 border border-white/10 rounded-3xl max-w-4xl w-full p-6 shadow-2xl flex flex-col gap-4 text-white">
-          {/* Header */}
-          <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
-                <Sliders className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-lg font-black tracking-wider uppercase">OPERATIONAL SETTINGS</h2>
-                <p className="text-[11px] font-mono text-neutral-400">
-                  Performance, Spatial Audio, Accessibility &amp; Operator Field Manual
-                </p>
-              </div>
+    <div
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-fade-in font-sans"
+      style={{
+        paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))',
+        paddingRight: 'max(0.75rem, env(safe-area-inset-right, 0px))',
+        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))',
+        paddingLeft: 'max(0.75rem, env(safe-area-inset-left, 0px))',
+      }}
+    >
+      <div className="bg-neutral-950/95 border border-white/10 rounded-3xl max-w-4xl w-full max-h-full flex flex-col overflow-hidden shadow-2xl text-white">
+        {/* Header */}
+        <div className="flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-neutral-800 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+              <Sliders className="w-5 h-5" />
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.playUIClick();
-                onClose();
-              }}
-              className="p-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-400 hover:text-white transition touch-manipulation"
-            >
-              <X className="w-5 h-5" />
-            </button>
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-black tracking-wider uppercase truncate">Operational Settings</h2>
+              <p className="text-xs font-mono text-neutral-400 truncate">
+                Performance, Audio, Accessibility &amp; Field Manual
+              </p>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playUIClick();
+              onClose();
+            }}
+            aria-label="Close Settings"
+            className="min-h-[44px] min-w-[44px] rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white transition flex items-center justify-center touch-manipulation shrink-0"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
 
+        {/* Scrollable Inner Content */}
+        <div className="flex-1 overflow-y-auto touch-pan-y px-5 sm:px-6 py-4 flex flex-col gap-4">
           {/* Dashboard Hub Shortcuts (Profile, Outfit for the Battle, Friend List) */}
           {showDashboardLinks && (
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               {onOpenProfile && (
                 <button
                   type="button"
@@ -231,9 +240,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     soundEngine.playUIClick();
                     onOpenProfile();
                   }}
-                  className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-white/10 hover:border-amber-400/50 text-xs font-mono font-bold text-white transition active:scale-95 touch-manipulation"
+                  className="min-h-[46px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-white/10 hover:border-amber-400/50 text-xs sm:text-sm font-bold text-white transition active:scale-95 touch-manipulation"
                 >
-                  <User className="w-3.5 h-3.5 text-amber-400" />
+                  <User className="w-4 h-4 text-amber-400" />
                   <span>Profile</span>
                 </button>
               )}
@@ -244,9 +253,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     soundEngine.playUIClick();
                     onOpenOutfit();
                   }}
-                  className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-white/10 hover:border-amber-400/50 text-xs font-mono font-bold text-amber-300 transition active:scale-95 touch-manipulation"
+                  className="min-h-[46px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-white/10 hover:border-amber-400/50 text-xs sm:text-sm font-bold text-amber-300 transition active:scale-95 touch-manipulation"
                 >
-                  <Shirt className="w-3.5 h-3.5 text-amber-400" />
+                  <Shirt className="w-4 h-4 text-amber-400" />
                   <span>Outfit for the Battle</span>
                 </button>
               )}
@@ -257,17 +266,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     soundEngine.playUIClick();
                     onOpenFriends();
                   }}
-                  className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-white/10 hover:border-sky-400/50 text-xs font-mono font-bold text-sky-300 transition active:scale-95 touch-manipulation"
+                  className="min-h-[46px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-white/10 hover:border-sky-400/50 text-xs sm:text-sm font-bold text-sky-300 transition active:scale-95 touch-manipulation"
                 >
-                  <Users className="w-3.5 h-3.5 text-sky-400" />
+                  <Users className="w-4 h-4 text-sky-400" />
                   <span>Friend List</span>
                 </button>
               )}
             </div>
           )}
 
-          {/* Tab Navigation */}
-          <div className="grid grid-cols-6 gap-1.5 bg-neutral-900/90 p-1 rounded-2xl border border-white/5">
+          {/* Tab Navigation (Responsive Multi-Row Grid on Phones) */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 bg-neutral-900/90 p-1.5 rounded-2xl border border-white/5 shrink-0">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
@@ -276,10 +285,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   soundEngine.playUIClick();
                   setActiveTab(tab.id);
                 }}
-                className={`py-2 px-2 rounded-xl text-[11px] font-mono font-bold uppercase flex items-center justify-center gap-1.5 transition whitespace-nowrap touch-manipulation ${
+                className={`min-h-[44px] py-2 px-3 rounded-xl text-xs font-mono font-bold uppercase flex items-center justify-center gap-2 transition whitespace-nowrap touch-manipulation ${
                   activeTab === tab.id
                     ? 'bg-amber-500 text-black shadow'
-                    : 'text-neutral-400 hover:text-white hover:bg-white/5'
+                    : 'text-neutral-300 hover:text-white hover:bg-white/5'
                 }`}
               >
                 {tab.icon}
@@ -289,14 +298,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* Tab Panel Content */}
-          <div className="min-h-[260px] flex flex-col justify-between gap-4">
+          <div className="flex-1 flex flex-col justify-between gap-5">
             {activeTab === 'graphics' && (
-              <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-5">
                 <div>
-                  <label className="text-[11px] font-mono text-neutral-400 uppercase mb-2 block">
+                  <label className="text-xs font-mono text-neutral-400 uppercase mb-2.5 block">
                     RENDER QUALITY PRESET
                   </label>
-                  <div className="grid grid-cols-5 gap-2">
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
                     {(['auto', 'low', 'medium', 'high', 'ultra'] as const).map((preset) => (
                       <button
                         type="button"
@@ -307,10 +316,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           localStorage.setItem('tpm_graphics_preset', preset);
                           notifyChange();
                         }}
-                        className={`py-2.5 rounded-xl text-xs font-mono font-bold uppercase border transition touch-manipulation ${
+                        className={`min-h-[46px] py-2.5 px-2 rounded-xl text-xs font-mono font-bold uppercase border transition touch-manipulation ${
                           graphicsPreset === preset
                             ? 'bg-amber-500 text-black border-amber-400 shadow'
-                            : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:border-neutral-600'
+                            : 'bg-neutral-900 border-neutral-800 text-neutral-300 hover:border-neutral-600'
                         }`}
                       >
                         {preset}
@@ -320,10 +329,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-mono text-neutral-400 uppercase mb-2 block">
+                  <label className="text-xs font-mono text-neutral-400 uppercase mb-2.5 block">
                     FRAME RATE CAP (FPS)
                   </label>
-                  <div className="grid grid-cols-5 gap-2">
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
                     {[30, 45, 60, 90, 120].map((fps) => (
                       <button
                         type="button"
@@ -334,10 +343,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           localStorage.setItem('tpm_target_fps', fps.toString());
                           notifyChange();
                         }}
-                        className={`py-2.5 rounded-xl text-xs font-mono font-bold uppercase border transition touch-manipulation ${
+                        className={`min-h-[46px] py-2.5 px-2 rounded-xl text-xs font-mono font-bold uppercase border transition touch-manipulation whitespace-nowrap ${
                           targetFps === fps
                             ? 'bg-amber-500 text-black border-amber-400 shadow'
-                            : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:border-neutral-600'
+                            : 'bg-neutral-900 border-neutral-800 text-neutral-300 hover:border-neutral-600'
                         }`}
                       >
                         {fps} FPS
@@ -349,8 +358,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
 
             {activeTab === 'audio' && (
-              <div className="flex flex-col gap-3.5">
-                <div className="flex items-center justify-between">
+              <div className="flex flex-col gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-mono text-neutral-400 uppercase">AUDIO CHANNELS & SPATIAL MIX</span>
                   <button
                     type="button"
@@ -360,16 +369,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       localStorage.setItem('tpm_muted', String(next));
                       soundEngine.setMuted(next);
                     }}
-                    className={`text-xs font-mono px-3 py-1 rounded-xl border touch-manipulation ${
-                      isMuted ? 'bg-red-500/20 text-red-400 border-red-500/40' : 'bg-neutral-900 text-neutral-300 border-neutral-700'
+                    className={`min-h-[44px] text-xs font-mono font-bold px-4 py-2 rounded-xl border touch-manipulation whitespace-nowrap ${
+                      isMuted ? 'bg-red-500/20 text-red-400 border-red-500/40' : 'bg-neutral-900 text-neutral-200 border-neutral-700'
                     }`}
                   >
                     {isMuted ? 'UNMUTE ALL' : 'MUTE ALL'}
                   </button>
                 </div>
 
-                <div>
-                  <div className="flex justify-between text-xs font-mono text-neutral-400 uppercase mb-1">
+                <div className="p-3.5 rounded-2xl bg-neutral-900/60 border border-neutral-800">
+                  <div className="flex justify-between text-xs font-mono text-neutral-300 uppercase mb-2">
                     <span>MASTER VOLUME</span>
                     <span className="text-white font-bold tabular-nums">{masterVol}%</span>
                   </div>
@@ -384,12 +393,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       localStorage.setItem('tpm_master_vol', v.toString());
                       soundEngine.setMasterVolume(v / 100);
                     }}
-                    className="w-full accent-amber-500 cursor-pointer"
+                    className="w-full h-7 accent-amber-500 cursor-pointer"
                   />
                 </div>
 
-                <div>
-                  <div className="flex justify-between text-xs font-mono text-neutral-400 uppercase mb-1">
+                <div className="p-3.5 rounded-2xl bg-neutral-900/60 border border-neutral-800">
+                  <div className="flex justify-between text-xs font-mono text-neutral-300 uppercase mb-2">
                     <span>SFX & SPATIAL GUNFIRE</span>
                     <span className="text-white font-bold tabular-nums">{sfxVol}%</span>
                   </div>
@@ -404,12 +413,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       localStorage.setItem('tpm_sfx_vol', v.toString());
                       soundEngine.setSfxVolume(v / 100);
                     }}
-                    className="w-full accent-amber-500 cursor-pointer"
+                    className="w-full h-7 accent-amber-500 cursor-pointer"
                   />
                 </div>
 
-                <div>
-                  <div className="flex justify-between text-xs font-mono text-neutral-400 uppercase mb-1">
+                <div className="p-3.5 rounded-2xl bg-neutral-900/60 border border-neutral-800">
+                  <div className="flex justify-between text-xs font-mono text-neutral-300 uppercase mb-2">
                     <span>AMBIENCE & MUSIC VOLUME</span>
                     <span className="text-white font-bold tabular-nums">{musicVol}%</span>
                   </div>
@@ -424,16 +433,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       localStorage.setItem('tpm_music_vol', v.toString());
                       soundEngine.setMusicVolume(v / 100);
                     }}
-                    className="w-full accent-amber-500 cursor-pointer"
+                    className="w-full h-7 accent-amber-500 cursor-pointer"
                   />
                 </div>
 
                 {/* Honest Voice Chat Status */}
-                <div className="mt-1 p-3 rounded-2xl bg-neutral-900/90 border border-neutral-800 flex items-start gap-2.5">
+                <div className="mt-1 p-3.5 rounded-2xl bg-neutral-900/90 border border-neutral-800 flex items-start gap-2.5">
                   <MicOff className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                  <div className="text-[11px] font-mono leading-snug">
+                  <div className="text-xs font-mono leading-snug">
                     <div className="text-white font-bold uppercase">Voice Chat Status: Text Radio Active</div>
-                    <div className="text-neutral-400 mt-0.5">
+                    <div className="text-neutral-400 mt-1">
                       Live microphone voice chat is not enabled — Tactical Radio Chat &amp; 1-Tap Quick Messages are active with zero mic permissions required.
                     </div>
                   </div>
@@ -442,10 +451,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
 
             {activeTab === 'gameplay' && (
-              <div className="grid grid-cols-2 gap-5">
-                <div className="flex flex-col gap-3">
-                  <div>
-                    <div className="flex justify-between text-xs font-mono text-neutral-400 uppercase mb-1">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div className="flex flex-col gap-3.5">
+                  <div className="p-3.5 rounded-2xl bg-neutral-900/60 border border-neutral-800">
+                    <div className="flex justify-between text-xs font-mono text-neutral-300 uppercase mb-2">
                       <span>FREE-LOOK SENSITIVITY</span>
                       <span className="text-white font-bold tabular-nums">{camSens}%</span>
                     </div>
@@ -459,12 +468,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         setCamSens(v);
                         localStorage.setItem('tpm_cam_sens', v.toString());
                       }}
-                      className="w-full accent-amber-500 cursor-pointer"
+                      className="w-full h-7 accent-amber-500 cursor-pointer"
                     />
                   </div>
 
-                  <div>
-                    <div className="flex justify-between text-xs font-mono text-neutral-400 uppercase mb-1">
+                  <div className="p-3.5 rounded-2xl bg-neutral-900/60 border border-neutral-800">
+                    <div className="flex justify-between text-xs font-mono text-neutral-300 uppercase mb-2">
                       <span>ADS SCOPE SENSITIVITY</span>
                       <span className="text-white font-bold tabular-nums">{adsSens}%</span>
                     </div>
@@ -478,12 +487,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         setAdsSens(v);
                         localStorage.setItem('tpm_ads_sens', v.toString());
                       }}
-                      className="w-full accent-amber-500 cursor-pointer"
+                      className="w-full h-7 accent-amber-500 cursor-pointer"
                     />
                   </div>
 
-                  <div>
-                    <div className="flex justify-between text-xs font-mono text-neutral-400 uppercase mb-1">
+                  <div className="p-3.5 rounded-2xl bg-neutral-900/60 border border-neutral-800">
+                    <div className="flex justify-between text-xs font-mono text-neutral-300 uppercase mb-2">
                       <span>8X SNIPER OPTIC SENS</span>
                       <span className="text-white font-bold tabular-nums">{sniperSens}%</span>
                     </div>
@@ -498,12 +507,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         localStorage.setItem('tpm_sniper_sens', v.toString());
                         notifyChange();
                       }}
-                      className="w-full accent-amber-500 cursor-pointer"
+                      className="w-full h-7 accent-amber-500 cursor-pointer"
                     />
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-2.5">
+                <div className="flex flex-col gap-3">
                   {[
                     {
                       label: 'Invert Y-Axis Pitch',
@@ -535,9 +544,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   ].map((item) => (
                     <label
                       key={item.label}
-                      className="flex items-center justify-between p-3 rounded-2xl bg-neutral-900 border border-neutral-800 cursor-pointer"
+                      className="min-h-[52px] flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-neutral-900 border border-neutral-800 cursor-pointer touch-manipulation"
                     >
-                      <span className="text-xs font-mono text-neutral-200">{item.label}</span>
+                      <span className="text-xs sm:text-sm font-mono text-neutral-200">{item.label}</span>
                       <input
                         type="checkbox"
                         checked={item.checked}
@@ -545,7 +554,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           soundEngine.playUIClick();
                           item.onChange(e.target.checked);
                         }}
-                        className="w-4 h-4 accent-amber-500"
+                        className="w-5 h-5 accent-amber-500 shrink-0"
                       />
                     </label>
                   ))}
@@ -554,14 +563,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
 
             {activeTab === 'hud' && (
-              <div className="flex flex-col gap-3">
-                <div className="grid grid-cols-2 gap-5">
-                  <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  <div className="flex flex-col gap-3.5">
                     <div>
-                      <label className="text-[11px] font-mono text-neutral-400 uppercase mb-1.5 block">
+                      <label className="text-xs font-mono text-neutral-400 uppercase mb-2 block">
                         HUD INTERFACE SCALE
                       </label>
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-3 gap-2.5">
                         {(['85', '100', '115'] as const).map((sc) => (
                           <button
                             key={sc}
@@ -572,10 +581,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               localStorage.setItem('tpm_hud_scale', sc);
                               notifyChange();
                             }}
-                            className={`py-2 rounded-xl text-xs font-mono font-bold border transition ${
+                            className={`min-h-[46px] py-2 rounded-xl text-xs font-mono font-bold border transition touch-manipulation ${
                               hudScale === sc
                                 ? 'bg-amber-500 text-black border-amber-400'
-                                : 'bg-neutral-900 border-neutral-800 text-neutral-400'
+                                : 'bg-neutral-900 border-neutral-800 text-neutral-300'
                             }`}
                           >
                             {sc}%
@@ -584,8 +593,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </div>
                     </div>
 
-                    <div>
-                      <div className="flex justify-between text-[11px] font-mono text-neutral-400 uppercase mb-1">
+                    <div className="p-3.5 rounded-2xl bg-neutral-900/60 border border-neutral-800">
+                      <div className="flex justify-between text-xs font-mono text-neutral-300 uppercase mb-2">
                         <span>HUD OPACITY</span>
                         <span className="text-white font-bold tabular-nums">{hudOpacity}%</span>
                       </div>
@@ -601,12 +610,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           localStorage.setItem(HUD_OPACITY_STORAGE_KEY, String(val));
                           notifyChange();
                         }}
-                        className="w-full accent-amber-500 cursor-pointer"
+                        className="w-full h-7 accent-amber-500 cursor-pointer"
                       />
                     </div>
 
                     <div>
-                      <label className="text-[11px] font-mono text-neutral-400 uppercase mb-1.5 block">
+                      <label className="text-xs font-mono text-neutral-400 uppercase mb-2 block">
                         COLORBLIND PRESET
                       </label>
                       <select
@@ -617,7 +626,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           localStorage.setItem('tpm_colorblind', val);
                           notifyChange();
                         }}
-                        className="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-amber-400"
+                        className="w-full min-h-[46px] bg-neutral-900 border border-neutral-800 rounded-xl px-3.5 py-2.5 text-xs font-mono text-white focus:outline-none focus:border-amber-400"
                       >
                         <option value="none">Standard (Off)</option>
                         <option value="deuteranopia">Deuteranopia (Red-Green Safe)</option>
@@ -633,15 +642,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           soundEngine.playUIClick();
                           onOpenHudEditor();
                         }}
-                        className="w-full py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-300 font-mono font-bold text-xs uppercase flex items-center justify-center gap-2 transition active:scale-95"
+                        className="w-full min-h-[48px] py-2.5 px-4 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-300 font-mono font-bold text-xs uppercase flex items-center justify-center gap-2 transition active:scale-95 touch-manipulation"
                       >
-                        <Move className="w-3.5 h-3.5" />
+                        <Move className="w-4 h-4" />
                         <span>Customize HUD Layout</span>
                       </button>
                     )}
                   </div>
 
-                  <div className="flex flex-col gap-2">
+                  <div className="flex flex-col gap-2.5">
                     {[
                       {
                         label: 'Rotating Heading-Up Minimap',
@@ -691,9 +700,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     ].map((item) => (
                       <label
                         key={item.label}
-                        className="flex items-center justify-between p-2.5 rounded-2xl bg-neutral-900 border border-neutral-800 cursor-pointer"
+                        className="min-h-[48px] flex items-center justify-between gap-3 p-3 rounded-2xl bg-neutral-900 border border-neutral-800 cursor-pointer touch-manipulation"
                       >
-                        <span className="text-xs font-mono text-neutral-200">{item.label}</span>
+                        <span className="text-xs sm:text-sm font-mono text-neutral-200">{item.label}</span>
                         <input
                           type="checkbox"
                           checked={item.checked}
@@ -701,7 +710,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             soundEngine.playUIClick();
                             item.onChange(e.target.checked);
                           }}
-                          className="w-4 h-4 accent-amber-500"
+                          className="w-5 h-5 accent-amber-500 shrink-0"
                         />
                       </label>
                     ))}
@@ -709,7 +718,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 {/* Network & Privacy Diagnostics Strip */}
-                <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-neutral-900/90 border border-neutral-800 text-[11px] font-mono">
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-neutral-900/90 border border-neutral-800 text-xs font-mono">
                   <div className="text-neutral-400">
                     Operator ID: <span className="text-amber-300 font-bold">{playerPublicCode || 'Offline'}</span>
                     <span className="mx-2 text-neutral-600">·</span>
@@ -718,9 +727,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <button
                     type="button"
                     onClick={handleCopyDiagnostics}
-                    className="px-2.5 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 flex items-center gap-1.5 text-[10px] font-bold uppercase cursor-pointer"
+                    className="min-h-[42px] px-3.5 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 flex items-center gap-2 text-xs font-bold uppercase cursor-pointer touch-manipulation whitespace-nowrap"
                   >
-                    {diagCopied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                    {diagCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{diagCopied ? 'Copied' : 'Copy Diagnostics'}</span>
                   </button>
                 </div>
@@ -728,7 +737,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
 
             {activeTab === 'controls' && (
-              <div className="grid grid-cols-3 gap-2.5 text-xs font-mono">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs font-mono">
                 {[
                   ['WASD / Stick', 'Move / Ladder Climb'],
                   ['Shift / Hold W', 'Tactical Sprint'],
@@ -743,38 +752,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   ['E', 'Interact / Toggle Hinged Door / Vault'],
                   ['Y / V / B', 'Inspect Weapon / FPP-TPP / Backpack'],
                 ].map(([key, action]) => (
-                  <div key={key} className="p-2.5 rounded-xl bg-neutral-900 border border-neutral-800 flex flex-col gap-0.5">
-                    <span className="text-amber-400 font-bold">{key}</span>
-                    <span className="text-neutral-400 text-[10px]">{action}</span>
+                  <div key={key} className="p-3 rounded-xl bg-neutral-900 border border-neutral-800 flex flex-col gap-1">
+                    <span className="text-amber-400 font-bold text-xs">{key}</span>
+                    <span className="text-neutral-300 text-[11px]">{action}</span>
                   </div>
                 ))}
               </div>
             )}
 
             {activeTab === 'manual' && (
-              <div className="flex flex-col gap-3 text-xs font-mono">
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3.5 rounded-2xl bg-neutral-900 border border-neutral-800 space-y-1.5">
+              <div className="flex flex-col gap-4 text-xs font-mono">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="p-4 rounded-2xl bg-neutral-900 border border-neutral-800 space-y-1.5">
                     <div className="text-amber-400 font-bold uppercase">Combat &amp; Instant Respawn</div>
-                    <p className="text-[11px] text-neutral-300 leading-relaxed">
+                    <p className="text-xs text-neutral-300 leading-relaxed">
                       Eliminations trigger instant 0ms respawn at an occluded random spawn across the arena with a randomized 4-slot weapon loadout. Matches automatically end and tally final rankings when the timer reaches 00:00.
                     </p>
                   </div>
-                  <div className="p-3.5 rounded-2xl bg-neutral-900 border border-neutral-800 space-y-1.5">
+                  <div className="p-4 rounded-2xl bg-neutral-900 border border-neutral-800 space-y-1.5">
                     <div className="text-amber-400 font-bold uppercase">Bunker Vault-07 &amp; Supply Caches</div>
-                    <p className="text-[11px] text-neutral-300 leading-relaxed">
+                    <p className="text-xs text-neutral-300 leading-relaxed">
                       Search Recon Supply Boxes to collect the B-3 Keycard or 4-digit Cipher Paper, then interact [E] at the fortified Vault door for high-tier weapons, attachments, medkits, and throwables.
                     </p>
                   </div>
-                  <div className="p-3.5 rounded-2xl bg-neutral-900 border border-neutral-800 space-y-1.5">
+                  <div className="p-4 rounded-2xl bg-neutral-900 border border-neutral-800 space-y-1.5">
                     <div className="text-sky-400 font-bold uppercase">Identity, Friends &amp; Recovery</div>
-                    <p className="text-[11px] text-neutral-300 leading-relaxed">
+                    <p className="text-xs text-neutral-300 leading-relaxed">
                       Open Profile to copy your 15-digit code, reveal/restore your Recovery Key, customize your uniform in Outfit for the Battle, and add squadmates in your Friend List.
                     </p>
                   </div>
-                  <div className="p-3.5 rounded-2xl bg-neutral-900 border border-neutral-800 space-y-1.5">
+                  <div className="p-4 rounded-2xl bg-neutral-900 border border-neutral-800 space-y-1.5">
                     <div className="text-emerald-400 font-bold uppercase">HUD, Scopes &amp; Backpack</div>
-                    <p className="text-[11px] text-neutral-300 leading-relaxed">
+                    <p className="text-xs text-neutral-300 leading-relaxed">
                       Hold Right-Click / ADS to aim, press [V] for First/Third-Person camera, and press [B] or [I] to open Backpack and toggle attachments mid-match.
                     </p>
                   </div>
@@ -787,7 +796,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       soundEngine.playUIClick();
                       onOpenHelp();
                     }}
-                    className="w-full py-2.5 px-4 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/50 text-sky-300 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition active:scale-[0.98]"
+                    className="w-full min-h-[50px] py-3 px-4 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/50 text-sky-300 font-bold text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-2 transition active:scale-[0.98] touch-manipulation"
                   >
                     <BookOpen className="w-4 h-4 text-sky-400" />
                     <span>Open Full Operator Field Manual</span>
@@ -796,32 +805,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             )}
 
-            {/* Footer Action Bar */}
-            <div className="flex items-center justify-between pt-3 border-t border-neutral-800">
-              <button
-                type="button"
-                onClick={handleResetDefaults}
-                className="py-2 px-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-300 hover:text-white text-xs font-mono font-bold flex items-center gap-1.5 transition active:scale-95 touch-manipulation"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reset Defaults</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.playUIClick();
-                  onClose();
-                }}
-                className="py-2.5 px-6 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-xs uppercase tracking-wider transition shadow active:scale-95 touch-manipulation"
-              >
-                Save & Apply
-              </button>
-            </div>
           </div>
         </div>
+
+        {/* Fixed Footer Action Bar */}
+        <div className="flex items-center justify-between gap-3 px-5 sm:px-6 py-3.5 border-t border-neutral-800 bg-neutral-950 shrink-0">
+          <button
+            type="button"
+            onClick={handleResetDefaults}
+            className="min-h-[46px] py-2.5 px-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-300 hover:text-white text-xs font-mono font-bold flex items-center gap-2 transition active:scale-95 touch-manipulation"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>Reset Defaults</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playUIClick();
+              onClose();
+            }}
+            className="min-h-[46px] py-2.5 px-6 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-xs sm:text-sm uppercase tracking-wider transition shadow active:scale-95 touch-manipulation"
+          >
+            Save &amp; Apply
+          </button>
+        </div>
       </div>
-    </LandscapeFitContainer>
+    </div>
   );
 };
 

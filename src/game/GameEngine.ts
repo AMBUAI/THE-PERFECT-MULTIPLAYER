@@ -403,7 +403,7 @@ export class GameEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.28;
+    this.renderer.toneMappingExposure = 1.06;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
     this.renderer.shadowMap.enabled = !this.isSoftwareGl && !isLowPreset;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -435,7 +435,7 @@ export class GameEngine {
       const roomEnv = new RoomEnvironment();
       this.envRenderTarget = pmremGenerator.fromScene(roomEnv, 0.04);
       this.scene.environment = this.envRenderTarget.texture;
-      this.scene.environmentIntensity = 1.38;
+      this.scene.environmentIntensity = 0.88;
       roomEnv.dispose();
       pmremGenerator.dispose();
     }
@@ -480,12 +480,12 @@ export class GameEngine {
 
       this.composer.addPass(new RenderPass(this.scene, this.camera));
 
-      // Half-res Selective Bloom triggers strictly on HDR emissives (> 1.04) at mobile 60 FPS
+      // Half-res Selective Bloom triggers strictly on bright HDR emissives (> 1.38) so sunlit surfaces/snow/clothes never bloom
       this.bloomPass = new UnrealBloomPass(
         new THREE.Vector2(Math.max(1, Math.floor(width * 0.5)), Math.max(1, Math.floor(height * 0.5))),
-        0.38,
-        0.32,
-        1.04
+        0.26,
+        0.26,
+        1.38
       );
       this.composer.addPass(this.bloomPass);
 
@@ -590,19 +590,56 @@ export class GameEngine {
     this.localCharWeapon = null;
 
     const meta = MAPS_CATALOG[mapId] || MAPS_CATALOG['military_base'];
-    const fogDensity = meta.size === 'large' ? 0.0034 : meta.size === 'medium' ? 0.0046 : 0.006;
+    const isSnowBase = mapId === 'snow_base';
+    const isDesert = mapId === 'desert_outpost';
+    const isDarkMap = mapId === 'underground_bunker' || mapId === 'dense_forest';
+
+    const fogDensity = isSnowBase
+      ? 0.0038
+      : meta.size === 'large'
+      ? 0.0034
+      : meta.size === 'medium'
+      ? 0.0046
+      : 0.006;
     this.scene.fog = new THREE.FogExp2(parseInt(meta.fogColor.replace('#', '0x')), fogDensity);
     this.scene.background = new THREE.Color(meta.skyColor);
-    this.sunLight.intensity = (meta.lightIntensity || 1.0) * 1.72;
+
+    this.renderer.toneMappingExposure = isSnowBase
+      ? 0.94
+      : isDesert
+      ? 1.0
+      : isDarkMap
+      ? 1.12
+      : 1.06;
+    this.scene.environmentIntensity = isSnowBase ? 0.56 : isDesert ? 0.76 : 0.88;
+
+    this.sunLight.color.setHex(isSnowBase ? 0xeef5fc : isDesert ? 0xfff0d4 : 0xfff2d8);
+    this.sunLight.intensity = isSnowBase
+      ? 1.24
+      : isDesert
+      ? (meta.lightIntensity || 1.0) * 1.42
+      : (meta.lightIntensity || 1.0) * 1.54;
+
     const shadowHalf = meta.size === 'large' ? 92 : 64;
     this.sunLight.shadow.camera.left = -shadowHalf;
     this.sunLight.shadow.camera.right = shadowHalf;
     this.sunLight.shadow.camera.top = shadowHalf;
     this.sunLight.shadow.camera.bottom = -shadowHalf;
     this.sunLight.shadow.camera.updateProjectionMatrix();
-    this.hemiLight.intensity = 0.78 + (meta.lightIntensity || 1.0) * 0.24;
-    this.hemiLight.color.set(meta.skyColor).lerp(new THREE.Color(0xcfe6ff), 0.38);
+
+    this.hemiLight.intensity = isSnowBase
+      ? 0.66
+      : isDesert
+      ? 0.68 + (meta.lightIntensity || 1.0) * 0.16
+      : 0.72 + (meta.lightIntensity || 1.0) * 0.2;
+    this.hemiLight.color.set(meta.skyColor).lerp(new THREE.Color(isSnowBase ? 0x9bb3c9 : 0xcfe6ff), 0.32);
     this.hemiLight.groundColor.set(meta.groundColor);
+
+    if (this.bloomPass) {
+      this.bloomPass.threshold = isSnowBase ? 1.65 : isDesert ? 1.48 : 1.38;
+      this.bloomPass.strength = isSnowBase ? 0.18 : isDesert ? 0.24 : 0.26;
+      this.bloomPass.radius = isSnowBase ? 0.22 : 0.26;
+    }
 
     const built = MapBuilder.buildMap(mapId, this.scene, loot, destructibles, bunker);
     this.colliders = built.colliders;

@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { X, Users, UserPlus, Share2, Circle, Trash2, Ban, Flag } from 'lucide-react';
 import { soundEngine } from '../audio/SoundSystem.ts';
 import { getBackendHttpBase } from '../game/backendConfig.ts';
-import { LandscapeFitContainer } from './LandscapeFitContainer.tsx';
 
 interface Friend {
   code: string;
@@ -195,57 +194,67 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   };
 
   return (
-    <LandscapeFitContainer minWidth={920} minHeight={600} className="z-50 bg-black/80 backdrop-blur-sm">
-      <div className="w-full h-full flex items-center justify-center p-4 animate-fade-in">
-        <div className="bg-neutral-900 border border-neutral-700 rounded-3xl max-w-xl w-full p-6 shadow-2xl flex flex-col gap-4 text-white">
-          {/* Header */}
-          <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
-                <Users className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-lg font-black tracking-wider uppercase">TACTICAL SQUAD ROSTER</h2>
-                <p className="text-[11px] font-mono text-neutral-400">
-                  Anonymous 15-Digit Network {activeRoomCode ? `· Room ${activeRoomCode}` : ''}
-                </p>
-              </div>
+    <div
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-fade-in"
+      style={{
+        paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))',
+        paddingRight: 'max(0.75rem, env(safe-area-inset-right, 0px))',
+        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))',
+        paddingLeft: 'max(0.75rem, env(safe-area-inset-left, 0px))',
+      }}
+    >
+      <div className="bg-neutral-900 border border-neutral-700 rounded-3xl max-w-2xl w-full max-h-full flex flex-col overflow-hidden shadow-2xl text-white">
+        {/* Header */}
+        <div className="flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-neutral-800 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+              <Users className="w-5 h-5" />
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.playUIClick();
-                onClose();
-              }}
-              className="p-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-400 hover:text-white transition touch-manipulation"
-            >
-              <X className="w-5 h-5" />
-            </button>
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-black tracking-wider uppercase truncate">Squad Friend List</h2>
+              <p className="text-xs font-mono text-neutral-400 truncate">
+                15-Digit Network {activeRoomCode ? `· Room ${activeRoomCode}` : ''}
+              </p>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playUIClick();
+              onClose();
+            }}
+            aria-label="Close Friend List"
+            className="min-h-[44px] min-w-[44px] rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white transition flex items-center justify-center touch-manipulation shrink-0"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
 
+        {/* Scrollable Content */}
+        <div className="flex-1 overflow-y-auto touch-pan-y p-5 sm:p-6 flex flex-col gap-5">
           {/* Add Friend Form */}
-          <form onSubmit={handleAddFriend} className="flex flex-col gap-1.5">
+          <form onSubmit={handleAddFriend} className="flex flex-col gap-2">
             <label className="text-xs font-mono text-neutral-400 uppercase">
-              ADD FRIEND VIA 15-DIGIT CODE
+              Add Friend via 15-Digit Code
             </label>
-            <div className="flex gap-2">
+            <div className="flex flex-col sm:flex-row gap-2.5">
               <input
                 type="text"
                 value={friendCodeInput}
                 onChange={(e) => setFriendCodeInput(e.target.value)}
                 placeholder="e.g. 9482-1049-5832-114"
-                className="flex-1 bg-neutral-950 border border-neutral-700 rounded-xl px-4 py-2 text-sm text-white font-mono focus:outline-none focus:border-amber-400"
+                className="flex-1 min-h-[46px] bg-neutral-950 border border-neutral-700 rounded-xl px-4 py-2 text-sm text-white font-mono focus:outline-none focus:border-amber-400"
               />
               <button
                 type="submit"
-                className="bg-amber-500 hover:bg-amber-400 text-black font-black text-xs px-4 py-2 rounded-xl uppercase tracking-wider transition flex items-center gap-1.5 shadow touch-manipulation whitespace-nowrap shrink-0"
+                className="min-h-[46px] bg-amber-500 hover:bg-amber-400 text-black font-black text-xs px-5 py-2.5 rounded-xl uppercase tracking-wider transition flex items-center justify-center gap-2 shadow touch-manipulation whitespace-nowrap shrink-0"
               >
                 <UserPlus className="w-4 h-4" />
-                <span>Add</span>
+                <span>Add Friend</span>
               </button>
             </div>
             {addedNotice && (
-              <span className="text-[11px] text-emerald-400 font-bold">{addedNotice}</span>
+              <span className="text-xs text-emerald-400 font-bold">{addedNotice}</span>
             )}
           </form>
 
@@ -281,14 +290,14 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0">
                         <span
-                          className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded-lg border whitespace-nowrap ${
+                          className={`text-xs font-mono uppercase whitespace-nowrap ${
                             f.status === 'online'
-                              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                              ? 'text-emerald-400 font-bold'
                               : f.status === 'in_match'
-                              ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
-                              : 'bg-neutral-800 text-neutral-400 border-neutral-700'
+                              ? 'text-amber-400 font-bold'
+                              : 'text-neutral-400'
                           }`}
                         >
                           {f.status.replace('_', ' ')}
@@ -302,20 +311,20 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                               onInviteFriend(f.code);
                               showNotice(`Room invite sent to ${f.name}`);
                             }}
-                            className="p-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-400 transition touch-manipulation"
+                            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-400 transition touch-manipulation"
                             title="Invite to Active Room"
                           >
-                            <Share2 className="w-3.5 h-3.5" />
+                            <Share2 className="w-4 h-4" />
                           </button>
                         )}
 
                         <button
                           type="button"
                           onClick={() => setReportingCode(reportingCode === f.code ? null : f.code)}
-                          className="p-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-400 hover:text-amber-300 transition touch-manipulation"
+                          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-amber-300 transition touch-manipulation"
                           title="Report Player"
                         >
-                          <Flag className="w-3.5 h-3.5" />
+                          <Flag className="w-4 h-4" />
                         </button>
 
                         <button
@@ -324,40 +333,40 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                             setReportingCode(null);
                             setBlockingConfirmCode(blockingConfirmCode === f.code ? null : f.code);
                           }}
-                          className="p-1.5 rounded-lg bg-neutral-800 hover:bg-red-950/60 text-neutral-400 hover:text-red-400 transition touch-manipulation"
+                          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-neutral-800 hover:bg-red-950/60 text-neutral-300 hover:text-red-400 transition touch-manipulation"
                           title="Block Operator"
                         >
-                          <Ban className="w-3.5 h-3.5" />
+                          <Ban className="w-4 h-4" />
                         </button>
 
                         <button
                           type="button"
                           onClick={() => handleRemoveFriend(f.code)}
-                          className="p-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-400 hover:text-white transition touch-manipulation"
+                          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white transition touch-manipulation"
                           title="Remove Friend"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     </div>
 
                     {blockingConfirmCode === f.code && (
-                      <div className="flex flex-col gap-2 pt-2 border-t border-red-900/50 bg-red-950/30 p-2.5 rounded-xl text-[11px] font-mono">
+                      <div className="flex flex-col gap-2 pt-2 border-t border-red-900/50 bg-red-950/30 p-3 rounded-xl text-xs font-mono">
                         <div className="text-red-200">
-                          Block <span className="font-bold text-white">{f.name}</span>? This hides their Radio Chat messages and blocks room invites in both directions (matchmaking remains unaffected).
+                          Block <span className="font-bold text-white">{f.name}</span>? This hides their Radio Chat messages and blocks room invites in both directions.
                         </div>
                         <div className="flex justify-end gap-2">
                           <button
                             type="button"
                             onClick={() => setBlockingConfirmCode(null)}
-                            className="px-2.5 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200"
+                            className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200"
                           >
                             Cancel
                           </button>
                           <button
                             type="button"
                             onClick={() => handleToggleBlock(f.code)}
-                            className="px-3 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white font-bold uppercase"
+                            className="min-h-[40px] px-4 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold uppercase"
                           >
                             Confirm Block
                           </button>
@@ -371,7 +380,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                           <select
                             value={reportReason}
                             onChange={(e) => setReportReason(e.target.value)}
-                            className="flex-1 bg-black border border-neutral-700 rounded-lg px-2 py-1 text-xs font-mono text-white"
+                            className="flex-1 min-h-[40px] bg-black border border-neutral-700 rounded-xl px-3 py-1.5 text-xs font-mono text-white"
                           >
                             <option value="Cheating / Exploit">Cheating / Exploit</option>
                             <option value="Abusive Language">Abusive Language</option>
@@ -381,7 +390,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                           <button
                             type="button"
                             onClick={() => handleSubmitReport(f.code)}
-                            className="px-3 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[11px] font-mono font-bold uppercase whitespace-nowrap shrink-0"
+                            className="min-h-[40px] px-4 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-mono font-bold uppercase whitespace-nowrap shrink-0"
                           >
                             Submit
                           </button>
@@ -392,7 +401,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                           onChange={(e) => setReportDetails(e.target.value)}
                           maxLength={140}
                           placeholder="Optional details (time, behavior)..."
-                          className="bg-black border border-neutral-700 rounded-lg px-2.5 py-1 text-[11px] font-mono text-white placeholder:text-neutral-600"
+                          className="min-h-[40px] bg-black border border-neutral-700 rounded-xl px-3 py-1.5 text-xs font-mono text-white placeholder:text-neutral-600"
                         />
                       </div>
                     )}
@@ -402,14 +411,14 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
             </div>
 
             {blockedCodes.length > 0 && (
-              <div className="pt-2 border-t border-neutral-800 flex flex-wrap gap-1.5 items-center">
-                <span className="text-[10px] font-mono text-neutral-500 uppercase">Blocked:</span>
+              <div className="pt-2 border-t border-neutral-800 flex flex-wrap gap-2 items-center">
+                <span className="text-xs font-mono text-neutral-500 uppercase">Blocked:</span>
                 {blockedCodes.map((code) => (
                   <button
                     key={code}
                     type="button"
                     onClick={() => handleToggleBlock(code)}
-                    className="text-[10px] font-mono px-2 py-0.5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-300"
+                    className="min-h-[36px] text-xs font-mono px-3 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300"
                     title="Click to Unblock"
                   >
                     {code} ×
@@ -420,7 +429,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
           </div>
         </div>
       </div>
-    </LandscapeFitContainer>
+    </div>
   );
 };
 

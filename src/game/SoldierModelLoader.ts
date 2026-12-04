@@ -214,11 +214,11 @@ function getCamoTintHex(camo: CamoPattern): number | null {
     case 'woodland':
       return null; // Preserve original Mark_1_Olive textures untouched
     case 'desert':
-      return 0xe5c89e;
+      return 0xd4b68c;
     case 'arctic':
-      return 0xdde7f2;
+      return 0xa4b4c4;
     case 'urban':
-      return 0x9ca7b4;
+      return 0x8e99a6;
     case 'black_ops':
       return 0x525861;
     default:
@@ -253,12 +253,15 @@ function configureCharacterMaterials(
       const isGlass = matName.includes('sungluss') || matName.includes('glass');
       const isEye = matName.includes('eye');
       const isHeadOrSkin = matName.includes('head') || matName.includes('face') || matName.includes('skin');
-      const isGearUniform =
+      const isFabricCloth =
         matName.includes('kitel') ||
         matName.includes('pants') ||
+        matName.includes('pouch') ||
+        matName.includes('glove');
+      const isGearUniform =
+        isFabricCloth ||
         matName.includes('helmet') ||
-        matName.includes('plate') ||
-        matName.includes('pouch');
+        matName.includes('plate');
 
       // Clone material so each character/camo/glass adjustment stays isolated and safely disposable
       const mat = srcMat.clone();
@@ -283,19 +286,38 @@ function configureCharacterMaterials(
           std.depthWrite = false;
           std.roughness = 0.08;
           std.metalness = 0.85;
-          std.envMapIntensity = 1.35;
+          std.envMapIntensity = 1.1;
           mesh.renderOrder = 2;
         } else if (isEye) {
           std.roughness = 0.14;
           std.metalness = 0.05;
-          std.envMapIntensity = 1.05;
+          std.envMapIntensity = 0.85;
         } else {
-          if (std.roughness < 0.05) {
-            std.roughness = 0.72;
+          // Ensure non-reflective matte finish on soldier clothes & tactical pouches (zero plastic/white glare)
+          if (!std.emissiveMap) {
+            std.emissive.setHex(0x000000);
+            std.emissiveIntensity = 0;
           }
-          std.envMapIntensity = isHeadOrSkin ? 0.8 : 0.95;
+          if (isFabricCloth) {
+            std.metalness = Math.min(std.metalness, 0.08);
+            std.roughness = Math.max(std.roughness, 0.82);
+            std.envMapIntensity = camo === 'arctic' ? 0.28 : 0.42;
+          } else if (isGearUniform) {
+            std.metalness = Math.min(std.metalness, 0.22);
+            std.roughness = Math.max(std.roughness, 0.68);
+            std.envMapIntensity = camo === 'arctic' ? 0.34 : 0.52;
+          } else {
+            if (std.roughness < 0.05) {
+              std.roughness = 0.72;
+            }
+            std.envMapIntensity = isHeadOrSkin ? 0.55 : 0.65;
+          }
+
           if (camoTint !== null && isGearUniform) {
-            std.color.multiply(new THREE.Color(camoTint));
+            const tintColor = new THREE.Color(
+              camo === 'arctic' && !isFabricCloth ? 0x7f90a2 : camoTint
+            );
+            std.color.multiply(tintColor);
           }
         }
         std.needsUpdate = true;

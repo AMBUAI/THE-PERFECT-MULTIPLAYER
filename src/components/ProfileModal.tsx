@@ -3,7 +3,6 @@ import { X, Copy, Check, Shield, Key, RotateCcw, Shirt, Users, ChevronRight } fr
 import { PlayerProfile, CamoPattern } from '../../shared/types.ts';
 import { soundEngine } from '../audio/SoundSystem.ts';
 import { getBackendHttpBase } from '../game/backendConfig.ts';
-import { LandscapeFitContainer } from './LandscapeFitContainer.tsx';
 
 interface ProfileModalProps {
   profile: PlayerProfile;
@@ -112,51 +111,61 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   };
 
   return (
-    <LandscapeFitContainer minWidth={1020} minHeight={640} className="z-50 bg-black/80 backdrop-blur-sm">
-      <div className="w-full h-full flex items-center justify-center p-5 animate-fade-in">
-        <div className="bg-neutral-900 border border-neutral-700 rounded-3xl max-w-4xl w-full p-6 shadow-2xl flex flex-col gap-4 text-white">
-          {/* Header */}
-          <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
-                <Shield className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-lg font-black tracking-wider uppercase">PROFILE</h2>
-                <p className="text-[11px] font-mono text-neutral-400">
-                  Operator Identity, Outfit for the Battle &amp; Squad Friend List
-                </p>
-              </div>
+    <div
+      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-fade-in"
+      style={{
+        paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))',
+        paddingRight: 'max(0.75rem, env(safe-area-inset-right, 0px))',
+        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))',
+        paddingLeft: 'max(0.75rem, env(safe-area-inset-left, 0px))',
+      }}
+    >
+      <div className="bg-neutral-900 border border-neutral-700 rounded-3xl max-w-4xl w-full max-h-full flex flex-col overflow-hidden shadow-2xl text-white">
+        {/* Header */}
+        <div className="flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-neutral-800 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+              <Shield className="w-5 h-5" />
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.playUIClick();
-                onClose();
-              }}
-              className="p-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-400 hover:text-white transition touch-manipulation"
-            >
-              <X className="w-5 h-5" />
-            </button>
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-black tracking-wider uppercase truncate">Profile</h2>
+              <p className="text-xs font-mono text-neutral-400 truncate">
+                Operator Identity · Outfit &amp; Squad Friend List
+              </p>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playUIClick();
+              onClose();
+            }}
+            aria-label="Close Profile"
+            className="min-h-[44px] min-w-[44px] rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white transition flex items-center justify-center touch-manipulation shrink-0"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
 
-          <div className="grid grid-cols-12 gap-5 items-start">
+        {/* Scrollable Body */}
+        <div className="flex-1 overflow-y-auto touch-pan-y p-5 sm:p-6">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
             {/* Left Column: Identity, Nickname, Stats, Recovery Key */}
-            <div className="col-span-6 flex flex-col gap-3.5">
+            <div className="md:col-span-6 flex flex-col gap-4">
               {/* 15-Digit Anonymous Player Code */}
-              <div className="bg-neutral-950/80 border border-neutral-800 rounded-2xl p-3.5 flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] font-mono text-neutral-500 uppercase tracking-widest block">
-                    PUBLIC 15-DIGIT PLAYER CODE
+              <div className="bg-neutral-950/80 border border-neutral-800 rounded-2xl p-4 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <span className="text-[11px] font-mono text-neutral-500 uppercase tracking-wider block">
+                    Public 15-Digit Player Code
                   </span>
-                  <span className="text-sm font-mono font-bold tracking-widest text-amber-400">
+                  <span className="text-sm sm:text-base font-mono font-bold tracking-widest text-amber-400 break-all">
                     {profile.publicCode}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={handleCopyCode}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-xs font-bold transition text-white touch-manipulation whitespace-nowrap shrink-0"
+                  className="min-h-[44px] flex items-center gap-2 px-4 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-xs font-bold transition text-white touch-manipulation whitespace-nowrap shrink-0"
                 >
                   {copiedId ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
                   <span>{copiedId ? 'Copied' : 'Copy'}</span>
@@ -164,11 +173,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               </div>
 
               {/* Nickname Editor */}
-              <form onSubmit={handleSaveNickname} className="flex flex-col gap-1.5">
+              <form onSubmit={handleSaveNickname} className="flex flex-col gap-2">
                 <label className="text-xs font-mono text-neutral-400 uppercase">
-                  CALLSIGN / NICKNAME (4-24 CHARS)
+                  Callsign / Nickname (4–24 chars)
                 </label>
-                <div className="flex gap-2">
+                <div className="flex gap-2.5">
                   <input
                     type="text"
                     value={nickname}
@@ -177,48 +186,48 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       if (nicknameError) setNicknameError(null);
                     }}
                     maxLength={24}
-                    className="flex-1 bg-neutral-950 border border-neutral-700 rounded-xl px-4 py-2 text-sm text-white font-bold focus:outline-none focus:border-amber-400"
+                    className="flex-1 min-h-[46px] bg-neutral-950 border border-neutral-700 rounded-xl px-4 py-2 text-sm text-white font-bold focus:outline-none focus:border-amber-400"
                   />
                   <button
                     type="submit"
-                    className="bg-amber-500 hover:bg-amber-400 text-black font-black text-xs px-5 py-2 rounded-xl uppercase tracking-wider transition touch-manipulation whitespace-nowrap shrink-0"
+                    className="min-h-[46px] bg-amber-500 hover:bg-amber-400 text-black font-black text-xs px-5 py-2 rounded-xl uppercase tracking-wider transition touch-manipulation whitespace-nowrap shrink-0"
                   >
-                    Update
+                    Save
                   </button>
                 </div>
                 {nicknameError && (
-                  <span className="text-[11px] font-mono text-red-400">{nicknameError}</span>
+                  <span className="text-xs font-mono text-red-400">{nicknameError}</span>
                 )}
               </form>
 
               {/* Lifetime Stats */}
-              <div className="bg-neutral-950/80 border border-neutral-800 rounded-2xl p-3.5 grid grid-cols-4 gap-2 text-center font-mono">
+              <div className="bg-neutral-950/80 border border-neutral-800 rounded-2xl p-4 grid grid-cols-4 gap-2 text-center font-mono">
                 <div>
-                  <div className="text-[10px] text-neutral-500 uppercase">KILLS</div>
-                  <div className="text-base font-black text-emerald-400 tabular-nums">{profile.stats.totalKills}</div>
+                  <div className="text-[11px] text-neutral-500 uppercase">Kills</div>
+                  <div className="text-lg font-black text-emerald-400 tabular-nums">{profile.stats.totalKills}</div>
                 </div>
                 <div>
-                  <div className="text-[10px] text-neutral-500 uppercase">DEATHS</div>
-                  <div className="text-base font-black text-red-400 tabular-nums">{profile.stats.totalDeaths}</div>
+                  <div className="text-[11px] text-neutral-500 uppercase">Deaths</div>
+                  <div className="text-lg font-black text-red-400 tabular-nums">{profile.stats.totalDeaths}</div>
                 </div>
                 <div>
-                  <div className="text-[10px] text-neutral-500 uppercase">MATCHES</div>
-                  <div className="text-base font-black text-neutral-300 tabular-nums">{profile.stats.matchesPlayed}</div>
+                  <div className="text-[11px] text-neutral-500 uppercase">Matches</div>
+                  <div className="text-lg font-black text-neutral-200 tabular-nums">{profile.stats.matchesPlayed}</div>
                 </div>
                 <div>
-                  <div className="text-[10px] text-neutral-500 uppercase">HEADSHOTS</div>
-                  <div className="text-base font-black text-amber-400 tabular-nums">{profile.stats.headshots}</div>
+                  <div className="text-[11px] text-neutral-500 uppercase">Headshots</div>
+                  <div className="text-lg font-black text-amber-400 tabular-nums">{profile.stats.headshots}</div>
                 </div>
               </div>
 
               {/* Private Recovery Credential Key + Account Restore */}
-              <div className="border border-neutral-800 rounded-2xl p-3 bg-neutral-950/60 flex flex-col gap-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-mono text-neutral-400 flex items-center gap-1.5">
-                    <Key className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    <span>PRIVATE RECOVERY KEY</span>
+              <div className="border border-neutral-800 rounded-2xl p-4 bg-neutral-950/60 flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-mono text-neutral-300 flex items-center gap-1.5">
+                    <Key className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>Private Recovery Key</span>
                   </span>
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => {
@@ -229,30 +238,30 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           setShowRecoveryKey(true);
                         }
                       }}
-                      className="text-[11px] font-mono text-amber-400 hover:underline touch-manipulation whitespace-nowrap"
+                      className="min-h-[38px] px-3 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-xs font-mono text-amber-400 touch-manipulation whitespace-nowrap"
                     >
                       {showRecoveryKey ? 'Hide Key' : 'Reveal Key'}
                     </button>
                     <button
                       type="button"
                       onClick={() => setShowRestoreForm((prev) => !prev)}
-                      className="text-[11px] font-mono text-sky-400 hover:underline flex items-center gap-1 touch-manipulation whitespace-nowrap"
+                      className="min-h-[38px] px-3 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-xs font-mono text-sky-400 flex items-center gap-1.5 touch-manipulation whitespace-nowrap"
                     >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>{showRestoreForm ? 'Close Restore' : 'Restore Profile'}</span>
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>{showRestoreForm ? 'Close Restore' : 'Restore'}</span>
                     </button>
                   </div>
                 </div>
 
                 {showRecoveryKey && !confirmNotStreaming && (
-                  <div className="bg-amber-950/35 border border-amber-500/40 rounded-xl p-2.5 flex items-center justify-between gap-2 text-[11px] font-mono">
+                  <div className="bg-amber-950/35 border border-amber-500/40 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs font-mono">
                     <span className="text-amber-200">
-                      Confirm you are not screen-sharing or streaming before revealing your private Recovery Key.
+                      Confirm you are not screen-sharing before revealing your Recovery Key.
                     </span>
                     <button
                       type="button"
                       onClick={() => setConfirmNotStreaming(true)}
-                      className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-bold text-[10px] uppercase whitespace-nowrap shrink-0"
+                      className="min-h-[40px] px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs uppercase whitespace-nowrap shrink-0"
                     >
                       Reveal Now
                     </button>
@@ -260,7 +269,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 )}
 
                 {showRecoveryKey && confirmNotStreaming && (
-                  <div className="bg-black/80 border border-neutral-800 rounded-xl p-2 font-mono text-xs text-amber-300 flex items-center justify-between gap-2">
+                  <div className="bg-black/80 border border-neutral-800 rounded-xl p-3 font-mono text-xs text-amber-300 flex items-center justify-between gap-2">
                     <span className="select-all truncate">
                       {serverRecoveryKey || 'Connect to server once to issue a recovery key'}
                     </span>
@@ -268,7 +277,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       <button
                         type="button"
                         onClick={handleCopyRecoveryKey}
-                        className="px-2 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-[10px] text-white whitespace-nowrap shrink-0"
+                        className="min-h-[38px] px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-xs text-white whitespace-nowrap shrink-0"
                       >
                         {copiedKey ? 'Copied' : 'Copy'}
                       </button>
@@ -277,26 +286,26 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 )}
 
                 {showRestoreForm && (
-                  <form onSubmit={handleRestoreAccount} className="flex flex-col gap-1.5 pt-1 border-t border-neutral-800">
+                  <form onSubmit={handleRestoreAccount} className="flex flex-col gap-2 pt-2 border-t border-neutral-800">
                     <input
                       type="text"
                       value={restoreCode}
                       onChange={(e) => setRestoreCode(e.target.value)}
                       placeholder="15-digit Operator Code (e.g. 1234-5678-9012-345)"
-                      className="bg-black/80 border border-neutral-700 rounded-xl px-3 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-sky-400"
+                      className="min-h-[44px] bg-black/80 border border-neutral-700 rounded-xl px-3.5 py-2 text-xs font-mono text-white focus:outline-none focus:border-sky-400"
                     />
-                    <div className="flex gap-1.5">
+                    <div className="flex gap-2">
                       <input
                         type="text"
                         value={restoreKey}
                         onChange={(e) => setRestoreKey(e.target.value)}
                         placeholder="Recovery Key (RCV-...)"
-                        className="flex-1 bg-black/80 border border-neutral-700 rounded-xl px-3 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-sky-400"
+                        className="flex-1 min-h-[44px] bg-black/80 border border-neutral-700 rounded-xl px-3.5 py-2 text-xs font-mono text-white focus:outline-none focus:border-sky-400"
                       />
                       <button
                         type="submit"
                         disabled={isRestoring}
-                        className="px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-black font-black text-[11px] font-mono uppercase whitespace-nowrap shrink-0"
+                        className="min-h-[44px] px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-black font-black text-xs font-mono uppercase whitespace-nowrap shrink-0"
                       >
                         {isRestoring ? '...' : 'Restore'}
                       </button>
@@ -305,36 +314,31 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 )}
 
                 {restoreStatus && (
-                  <span className={`text-[11px] font-mono ${restoreStatus.ok ? 'text-emerald-400' : 'text-red-400'}`}>
+                  <span className={`text-xs font-mono ${restoreStatus.ok ? 'text-emerald-400' : 'text-red-400'}`}>
                     {restoreStatus.msg}
                   </span>
                 )}
-
-                <span className="text-[10px] text-neutral-500">
-                  Keep this key secret to restore your operator identity and lifetime stats across devices.
-                </span>
               </div>
             </div>
 
-            {/* Right Column: Outfit Customization Page Link + Friend List Manager */}
-            <div className="col-span-6 flex flex-col gap-4">
-              {/* Customize Outfit -> Outfit for the Battle Page */}
-              <div className="bg-neutral-950/80 border border-neutral-800 rounded-2xl p-4 flex flex-col gap-3">
+            {/* Right Column: Outfit for the Battle + Friend List */}
+            <div className="md:col-span-6 flex flex-col gap-4">
+              <div className="bg-neutral-950/80 border border-neutral-800 rounded-2xl p-5 flex flex-col gap-4">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-mono text-amber-400 font-bold uppercase tracking-wider">
-                    BATTLE OUTFIT &amp; CAMOUFLAGE
+                    Battle Outfit &amp; Camouflage
                   </span>
-                  <span className="text-[10px] font-mono text-neutral-400 uppercase">3D ARMORY</span>
+                  <span className="text-xs font-mono text-neutral-400">3D Armory</span>
                 </div>
 
-                <div className="flex items-center gap-3 p-3 rounded-xl bg-black/60 border border-white/5">
+                <div className="flex items-center gap-3.5 py-1">
                   <div
-                    className="w-11 h-11 rounded-xl border border-white/25 shadow-inner shrink-0"
+                    className="w-12 h-12 rounded-xl border border-white/25 shadow-inner shrink-0"
                     style={{ backgroundColor: activeOutfit.hex }}
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-bold text-white truncate">{activeOutfit.name}</div>
-                    <div className="text-[11px] text-neutral-400 truncate">{activeOutfit.desc}</div>
+                    <div className="text-base font-bold text-white truncate">{activeOutfit.name}</div>
+                    <div className="text-xs text-neutral-400 truncate">{activeOutfit.desc}</div>
                   </div>
                 </div>
 
@@ -344,27 +348,26 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     soundEngine.playUIClick();
                     onOpenOutfit();
                   }}
-                  className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-xs font-mono uppercase tracking-wider transition flex items-center justify-between shadow active:scale-[0.98] touch-manipulation"
+                  className="min-h-[52px] w-full py-3 px-4 rounded-2xl bg-amber-500 hover:bg-amber-400 text-black font-black text-sm uppercase tracking-wider transition flex items-center justify-between shadow active:scale-[0.98] touch-manipulation"
                 >
-                  <span className="flex items-center gap-2">
-                    <Shirt className="w-4 h-4 shrink-0" />
-                    <span>Customize in Outfit for the Battle</span>
+                  <span className="flex items-center gap-2.5">
+                    <Shirt className="w-5 h-5 shrink-0" />
+                    <span>Outfit for the Battle</span>
                   </span>
-                  <ChevronRight className="w-4 h-4 shrink-0" />
+                  <ChevronRight className="w-5 h-5 shrink-0" />
                 </button>
               </div>
 
-              {/* Squad Friend List Section */}
-              <div className="bg-neutral-950/80 border border-neutral-800 rounded-2xl p-4 flex flex-col gap-3">
+              <div className="bg-neutral-950/80 border border-neutral-800 rounded-2xl p-5 flex flex-col gap-4">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-mono text-sky-400 font-bold uppercase tracking-wider">
-                    SQUAD FRIEND LIST
+                    Squad Friend List
                   </span>
-                  <span className="text-[10px] font-mono text-neutral-400 uppercase">ADD &amp; INVITE</span>
+                  <span className="text-xs font-mono text-neutral-400">Add &amp; Invite</span>
                 </div>
 
-                <p className="text-xs text-neutral-400 leading-relaxed">
-                  Add operators by their 15-digit code, view online status, invite friends directly into private lobbies, or manage blocked players.
+                <p className="text-sm text-neutral-300 leading-relaxed">
+                  Add friends by their 15-digit code, check online status, invite them to private lobbies, or manage blocked operators.
                 </p>
 
                 <button
@@ -373,19 +376,19 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     soundEngine.playUIClick();
                     onOpenFriends();
                   }}
-                  className="w-full py-3 px-4 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/50 text-sky-300 font-bold text-xs font-mono uppercase tracking-wider transition flex items-center justify-between active:scale-[0.98] touch-manipulation"
+                  className="min-h-[52px] w-full py-3 px-4 rounded-2xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/50 text-sky-200 font-bold text-sm uppercase tracking-wider transition flex items-center justify-between active:scale-[0.98] touch-manipulation"
                 >
-                  <span className="flex items-center gap-2">
-                    <Users className="w-4 h-4 text-sky-400 shrink-0" />
+                  <span className="flex items-center gap-2.5">
+                    <Users className="w-5 h-5 text-sky-400 shrink-0" />
                     <span>Open Friend List</span>
                   </span>
-                  <ChevronRight className="w-4 h-4 text-sky-400 shrink-0" />
+                  <ChevronRight className="w-5 h-5 text-sky-400 shrink-0" />
                 </button>
               </div>
             </div>
           </div>
         </div>
       </div>
-    </LandscapeFitContainer>
+    </div>
   );
 };

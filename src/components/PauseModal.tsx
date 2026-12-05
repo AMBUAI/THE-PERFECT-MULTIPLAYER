@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Play, Settings, Users, LogOut, ShieldAlert, HelpCircle, AlertTriangle } from 'lucide-react';
 import { soundEngine } from '../audio/SoundSystem.ts';
+import { useMatchViewport } from './LandscapeFitContainer.tsx';
 
 interface PauseModalProps {
   onResume: () => void;
@@ -18,18 +19,22 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onLeaveMatch,
 }) => {
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const matchViewport = useMatchViewport();
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-2 sm:p-5 animate-fade-in font-sans"
+      className={`fixed top-0 left-0 right-0 ${
+        matchViewport.clampedHeight ? '' : 'bottom-0'
+      } z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-2 sm:p-5 animate-fade-in font-sans`}
       style={{
+        height: matchViewport.clampedHeight ? `${matchViewport.clampedHeight}px` : undefined,
         paddingTop: 'max(0.5rem, env(safe-area-inset-top, 0px))',
         paddingRight: 'max(0.5rem, env(safe-area-inset-right, 0px))',
         paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom, 0px))',
         paddingLeft: 'max(0.5rem, env(safe-area-inset-left, 0px))',
       }}
     >
-      <div className="bg-neutral-950/95 border border-white/10 rounded-2xl sm:rounded-3xl max-w-md w-full max-h-[96dvh] overflow-y-auto touch-pan-y p-4 sm:p-6 shadow-2xl flex flex-col gap-3 sm:gap-4 text-white">
+      <div className="bg-neutral-950/95 border border-white/10 rounded-2xl sm:rounded-3xl max-w-md w-full max-h-[96%] overflow-y-auto touch-pan-y p-3.5 sm:p-6 shadow-2xl flex flex-col gap-2.5 sm:gap-4 text-white">
         <div className="flex items-center gap-3 border-b border-white/10 pb-2.5">
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-center text-amber-400 shrink-0">
             <ShieldAlert className="w-5 h-5" />

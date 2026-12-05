@@ -53,6 +53,109 @@ function measureStageLayout(
   };
 }
 
+export interface MatchViewportMetrics {
+  width: number;
+  height: number;
+  clampedHeight?: number;
+  isCompactViewport: boolean;
+}
+
+export function measureMatchViewportBox(
+  rawW?: number,
+  rawH?: number,
+  isCoarseOverride?: boolean
+): MatchViewportMetrics {
+  const hasWin = typeof window !== 'undefined';
+  const vv = hasWin ? window.visualViewport : undefined;
+  const baseW =
+    typeof rawW === 'number' && rawW > 0
+      ? rawW
+      : hasWin
+      ? window.innerWidth
+      : 1280;
+  const baseH =
+    typeof rawH === 'number' && rawH > 0
+      ? rawH
+      : hasWin
+      ? window.innerHeight
+      : 720;
+
+  const w = Math.max(
+    1,
+    vv?.width && typeof rawW !== 'number' ? Math.min(baseW, Math.floor(vv.width)) : baseW
+  );
+  const h = Math.max(
+    1,
+    vv?.height && typeof rawH !== 'number' ? Math.min(baseH, Math.floor(vv.height)) : baseH
+  );
+
+  const isCoarsePointer =
+    typeof isCoarseOverride === 'boolean'
+      ? isCoarseOverride
+      : hasWin &&
+        (Boolean(window.matchMedia?.('(pointer: coarse)').matches) ||
+          (navigator.maxTouchPoints ?? 0) > 0);
+  const isNarrowPhone = isCoarsePointer && w < 1024;
+
+  // Match the exact mobile preview iframe clamp used by LandscapeFitContainer so
+  // the 3D viewport, center crosshair, and bottom touch HUD all stay inside the visible screen.
+  const scaleAgainstMin = w < 1000 ? Math.max(0.25, w / 1000) : 1;
+  const clampedPhoneVisH = Math.min(h, Math.max(350, Math.round(480 * scaleAgainstMin)));
+  const clampedHeight =
+    isNarrowPhone && h > clampedPhoneVisH + 24 ? clampedPhoneVisH : undefined;
+  const effectiveH = clampedHeight ?? h;
+  const isCompactViewport = isCoarsePointer || w < 1024 || effectiveH <= 480;
+
+  return {
+    width: w,
+    height: effectiveH,
+    clampedHeight,
+    isCompactViewport,
+  };
+}
+
+export function useMatchViewport(): MatchViewportMetrics {
+  const [metrics, setMetrics] = useState<MatchViewportMetrics>(() =>
+    measureMatchViewportBox()
+  );
+
+  useEffect(() => {
+    let timerIds: number[] = [];
+    const compute = () => {
+      const next = measureMatchViewportBox();
+      setMetrics((prev) =>
+        prev.width === next.width &&
+        prev.height === next.height &&
+        prev.clampedHeight === next.clampedHeight &&
+        prev.isCompactViewport === next.isCompactViewport
+          ? prev
+          : next
+      );
+    };
+    const handleDelayed = () => {
+      compute();
+      timerIds.forEach((id) => window.clearTimeout(id));
+      timerIds = [
+        window.setTimeout(compute, 60),
+        window.setTimeout(compute, 180),
+        window.setTimeout(compute, 420),
+      ];
+    };
+    compute();
+    window.addEventListener('resize', handleDelayed);
+    window.addEventListener('orientationchange', handleDelayed);
+    window.visualViewport?.addEventListener('resize', compute);
+    return () => {
+      timerIds.forEach((id) => window.clearTimeout(id));
+      window.removeEventListener('resize', handleDelayed);
+      window.removeEventListener('orientationchange', handleDelayed);
+      window.visualViewport?.removeEventListener('resize', compute);
+    };
+  }, []);
+
+  return metrics;
+}
+
 /**
  * Dynamically scales a desktop-proportion landscape UI stage to fit cleanly inside
  * any mobile landscape viewport (e.g. 667x375, 740x360, 844x390) with zero scrollbars

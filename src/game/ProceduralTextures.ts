@@ -799,33 +799,38 @@ export class ProceduralTextures {
   // 10. Atmospheric Sky Dome Texture
   public static getSkyDomeTexture(skyHex: string, fogHex: string): THREE.CanvasTexture {
     return this.makeTexture(
-      `sky_dome_${skyHex}_${fogHex}`,
+      `sky_dome_v2_${skyHex}_${fogHex}`,
       (ctx, size) => {
+        const zenith = new THREE.Color(skyHex).lerp(new THREE.Color('#9ec2e6'), 0.22).getStyle();
+        const midSky = new THREE.Color(skyHex).lerp(new THREE.Color('#c8d9e6'), 0.14).getStyle();
+        const horizon = new THREE.Color(fogHex).lerp(new THREE.Color('#dce3de'), 0.18).getStyle();
+
         const grad = ctx.createLinearGradient(0, 0, 0, size);
-        grad.addColorStop(0.0, skyHex);
-        grad.addColorStop(0.45, skyHex);
-        grad.addColorStop(0.68, fogHex);
+        grad.addColorStop(0.0, zenith);
+        grad.addColorStop(0.36, midSky);
+        grad.addColorStop(0.56, horizon);
+        grad.addColorStop(0.75, fogHex);
         grad.addColorStop(1.0, fogHex);
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, size, size);
 
-        // Soft solar halo on upper horizon (controlled brightness so sky never triggers HDR bloom glare)
-        const sunGrad = ctx.createRadialGradient(size * 0.65, size * 0.28, 4, size * 0.65, size * 0.28, size * 0.22);
-        sunGrad.addColorStop(0, 'rgba(255, 246, 224, 0.42)');
-        sunGrad.addColorStop(0.25, 'rgba(255, 232, 185, 0.2)');
+        // Soft warm solar scatter on upper horizon (capped alpha to avoid HDR bloom washout)
+        const sunGrad = ctx.createRadialGradient(size * 0.65, size * 0.34, 6, size * 0.65, size * 0.34, size * 0.28);
+        sunGrad.addColorStop(0, 'rgba(255, 246, 224, 0.52)');
+        sunGrad.addColorStop(0.28, 'rgba(255, 232, 185, 0.24)');
         sunGrad.addColorStop(1, 'rgba(255, 225, 180, 0)');
         ctx.fillStyle = sunGrad;
         ctx.fillRect(0, 0, size, size);
 
-        // Subtle high-altitude cloud wisps
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-        for (let i = 0; i < 18; i++) {
+        // Crisp high-altitude cloud streaks for clear spatial reference
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.11)';
+        for (let i = 0; i < 20; i++) {
           ctx.beginPath();
           ctx.ellipse(
             this.hash(i * 19) * size,
-            size * (0.15 + this.hash(i * 31) * 0.26),
-            35 + (i % 45),
-            6 + (i % 8),
+            size * (0.14 + this.hash(i * 31) * 0.28),
+            38 + (i % 48),
+            7 + (i % 9),
             0,
             0,
             Math.PI * 2

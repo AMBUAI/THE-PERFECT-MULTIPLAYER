@@ -23,6 +23,7 @@ import {
 } from '../src/game/MixamoRetargeter.ts';
 import { MIXAMO_ANIMATION_REGISTRY } from '../src/game/AnimationManifest.ts';
 import { CharacterRenderer } from '../src/game/CharacterRenderer.ts';
+import { measureMatchViewportBox } from '../src/components/LandscapeFitContainer.tsx';
 
 interface MockSocket {
   readyState: number;
@@ -699,5 +700,25 @@ test('GameRoomManager supports initialSettings, initialMapVote, named lobby bots
   }
 });
 
+test('measureMatchViewportBox clamps tall mobile preview frames and detects compact landscape mode', () => {
+  // Mobile preview iframe: 740x670 logical canvas on a coarse pointer device
+  const preview = measureMatchViewportBox(740, 670, true);
+  assert.equal(preview.width, 740);
+  assert.equal(preview.clampedHeight, 355);
+  assert.equal(preview.height, 355);
+  assert.equal(preview.isCompactViewport, true);
 
+  // Native mobile phone landscape: 740x360
+  const nativePhone = measureMatchViewportBox(740, 360, true);
+  assert.equal(nativePhone.width, 740);
+  assert.equal(nativePhone.clampedHeight, undefined);
+  assert.equal(nativePhone.height, 360);
+  assert.equal(nativePhone.isCompactViewport, true);
 
+  // Desktop viewport: 1440x900 with fine pointer
+  const desktop = measureMatchViewportBox(1440, 900, false);
+  assert.equal(desktop.width, 1440);
+  assert.equal(desktop.clampedHeight, undefined);
+  assert.equal(desktop.height, 900);
+  assert.equal(desktop.isCompactViewport, false);
+});

@@ -34,6 +34,7 @@ import { soundEngine } from './audio/SoundSystem.ts';
 import { getBackendHttpBase } from './game/backendConfig.ts';
 import { loadSoldierModelTemplate } from './game/SoldierModelLoader.ts';
 import { safeRequestPointerLock } from './game/pointerLock.ts';
+import { useMatchViewport } from './components/LandscapeFitContainer.tsx';
 
 async function syncProfileToBackend(
   playerProfile: PlayerProfile
@@ -160,6 +161,9 @@ export default function App() {
   gameStateRef.current = gameState;
   const currentRoomRef = useRef(currentRoom);
   currentRoomRef.current = currentRoom;
+  const pendingMatchInitRef = useRef<{ mapId: MapId; practiceMode: boolean } | null>(null);
+  const [matchInitNonce, setMatchInitNonce] = useState(0);
+  const matchViewport = useMatchViewport();
 
   const pushSubtitle = (caption: string) => {
     setSubtitleBanner(caption);
@@ -464,6 +468,10 @@ export default function App() {
     return () => {
       net.disconnect();
       practiceSessionRef.current?.stop();
+      if (gameEngineRef.current) {
+        gameEngineRef.current.dispose();
+        gameEngineRef.current = null;
+      }
       if (flashRafRef.current) cancelAnimationFrame(flashRafRef.current);
       if (matchOverTimerRef.current) clearTimeout(matchOverTimerRef.current);
     };
@@ -534,6 +542,7 @@ export default function App() {
   };
 
   const concludeMatchSession = (finalRankings: MatchRankingRow[], recordOnlineStats: boolean) => {
+    pendingMatchInitRef.current = null;
     soundEngine.stopAmbience();
     if (document.pointerLockElement) {
       document.exitPointerLock?.();
@@ -574,154 +583,166 @@ export default function App() {
   };
 
   const enterMatchScene = (mapId: MapId, practiceMode: boolean = false) => {
+    pendingMatchInitRef.current = { mapId, practiceMode };
     setGameState('playing');
+    setMatchInitNonce((n) => n + 1);
     setActiveModal(null);
     setFlashIntensity(0);
     soundEngine.startAmbience();
+  };
 
-    requestAnimationFrame(() => {
-      if (gameStateRef.current !== 'playing') {
-        return;
-      }
-      if (canvasMountRef.current && !gameEngineRef.current) {
-        const engine = new GameEngine(canvasMountRef.current, {
-          onSendInput: (input) => {
-            const payload = {
-              ...input,
-              x: gameEngineRef.current?.predictedPos.x,
-              y: gameEngineRef.current?.predictedPos.y,
-              z: gameEngineRef.current?.predictedPos.z,
-              weaponId: gameEngineRef.current?.localState?.weaponId,
-              ammo: gameEngineRef.current?.localState?.ammo,
-            };
-            if (isPracticeModeRef.current && practiceSessionRef.current) {
-              practiceSessionRef.current.handleInput(payload);
-            } else {
-              networkClientRef.current?.sendInput(payload);
-            }
+  // Mount & initialize 3D GameEngine deterministically AFTER React commits gameState === 'playing'
+  // and canvasMountRef is visible in the DOM (prevents rAF race leaving canvas black).
+  useEffect(() => {
+    if (gameState !== 'playing') return;
+    const pending = pendingMatchInitRef.current;
+    const mountEl = canvasMountRef.current;
+    if (!pending || !mountEl) return;
+    pendingMatchInitRef.current = null;
+
+    const { mapId, practiceMode } = pending;
+
+    if (!gameEngineRef.current) {
+      const engine = new GameEngine(mountEl, {
+        onSendInput: (input) => {
+          const payload = {
+            ...input,
+            x: gameEngineRef.current?.predictedPos.x,
+            y: gameEngineRef.current?.predictedPos.y,
+            z: gameEngineRef.current?.predictedPos.z,
+            weaponId: gameEngineRef.current?.localState?.weaponId,
+            ammo: gameEngineRef.current?.localState?.ammo,
+          };
+          if (isPracticeModeRef.current && practiceSessionRef.current) {
+            practiceSessionRef.current.handleInput(payload);
+          } else {
+            networkClientRef.current?.sendInput(payload);
+          }
+        },
+        onFireShot: (origin, direction, weaponId) => {
+          if (isPracticeModeRef.current && practiceSessionRef.current) {
+            practiceSessionRef.current.fireShot(origin, direction, weaponId);
+          } else {
+            networkClientRef.current?.fireShot(origin, direction, weaponId);
+          }
+        },
+        onInteract: (targetId, type, codeInput, targetSlot) => {
+          if (isPracticeModeRef.current && practiceSessionRef.current) {
+            practiceSessionRef.current.interact(targetId, type, codeInput, targetSlot);
+          } else {
+            networkClientRef.current?.interact(targetId, type, codeInput, targetSlot);
+          }
+        },
+        onOpenKeypad: () => {
+          setBunkerCodeResult(null);
+          setIsKeypadOpen(true);
+        },
+        onHitMarker: () => {},
+        onAimChange: (aiming) => {
+          setIsAiming(aiming);
+        },
+        onCameraModeChange: (isTpp) => {
+          setIsThirdPerson(isTpp);
+        },
+        onWeaponChange: (weaponId) => {
+          setEquippedWeaponId(weaponId);
+        },
+        onThrowableTypeChange: (t) => {
+          setSelectedThrowableType(t);
+        },
+        onFlashEffect: (intensity, durationMs) => {
+          triggerFlashVisual(intensity, durationMs);
+        },
+        onToggleScoreboard: () => {
+          setIsScoreboardOpen((prev) => !prev);
+        },
+        onToggleBackpack: () => {
+          setBackpackFocusCategory(null);
+          setIsBackpackOpen((prev) => !prev);
+        },
+      });
+      engine.localPlayerId = profileRef.current.id;
+      engine.setLocalOutfit(profileRef.current.outfit);
+      engine.setThirdPerson(isThirdPerson);
+      gameEngineRef.current = engine;
+    }
+
+    if (gameEngineRef.current) {
+      gameEngineRef.current.setOverlayOpen(false);
+      gameEngineRef.current.setLocalOutfit(profileRef.current.outfit);
+      gameEngineRef.current.loadMap(mapId, [], []);
+    }
+
+    if (practiceMode) {
+      practiceSessionRef.current?.stop();
+      const session = new OfflinePracticeSession(
+        mapId,
+        profileRef.current,
+        {
+          onSnapshot: (players, loot, destructibles, bunker, remSec, zones) => {
+            setRemainingTime(remSec);
+            setLivePlayers(players);
+            const me = players.find((pl) => pl.id === profileRef.current.id);
+            if (me?.weaponId) setEquippedWeaponId(me.weaponId);
+            gameEngineRef.current?.handleGameSnapshot(players, loot, destructibles, bunker, zones);
           },
-          onFireShot: (origin, direction, weaponId) => {
-            if (isPracticeModeRef.current && practiceSessionRef.current) {
-              practiceSessionRef.current.fireShot(origin, direction, weaponId);
-            } else {
-              networkClientRef.current?.fireShot(origin, direction, weaponId);
-            }
+          onKillEvent: (event) => {
+            setKillFeed((prev) => [
+              ...prev.slice(-4),
+              { killer: event.killerName, victim: event.victimName, weapon: event.weaponName, isHeadshot: event.isHeadshot },
+            ]);
           },
-          onInteract: (targetId, type, codeInput, targetSlot) => {
-            if (isPracticeModeRef.current && practiceSessionRef.current) {
-              practiceSessionRef.current.interact(targetId, type, codeInput, targetSlot);
-            } else {
-              networkClientRef.current?.interact(targetId, type, codeInput, targetSlot);
-            }
+          onHitFeedback: (_dmg, isHeadshot) => {
+            setHitMarker(true);
+            setIsHeadshotMarker(isHeadshot);
+            soundEngine.playHitMarker(isHeadshot);
+            setTimeout(() => setHitMarker(false), 120);
           },
-          onOpenKeypad: () => {
-            setBunkerCodeResult(null);
-            setIsKeypadOpen(true);
-          },
-          onHitMarker: () => {},
-          onAimChange: (aiming) => {
-            setIsAiming(aiming);
-          },
-          onCameraModeChange: (isTpp) => {
-            setIsThirdPerson(isTpp);
-          },
-          onWeaponChange: (weaponId) => {
-            setEquippedWeaponId(weaponId);
-          },
-          onThrowableTypeChange: (t) => {
-            setSelectedThrowableType(t);
+          onGrenadeThrown: (event) => {
+            gameEngineRef.current?.spawnGrenadeThrown(event.origin, event.target, event.detonateAt, event.grenadeType);
           },
           onFlashEffect: (intensity, durationMs) => {
-            triggerFlashVisual(intensity, durationMs);
+            gameEngineRef.current?.triggerFlashbangEffect(intensity, durationMs);
           },
-          onToggleScoreboard: () => {
-            setIsScoreboardOpen((prev) => !prev);
+          onPlayerRespawned: (player) => {
+            if (player.id === profileRef.current.id) {
+              setWeaponOffer(null);
+              if (player.weaponId) setEquippedWeaponId(player.weaponId);
+            }
+            gameEngineRef.current?.handlePlayerRespawned(player);
           },
-          onToggleBackpack: () => {
-            setBackpackFocusCategory(null);
-            setIsBackpackOpen((prev) => !prev);
+          onBunkerCodeResult: (success, msg) => {
+            if (success) {
+              soundEngine.playKeypadSuccess();
+              soundEngine.playBunkerDoorOpen();
+            } else {
+              soundEngine.playKeypadError();
+            }
+            setBunkerCodeResult({ success, message: msg, nonce: Date.now() });
           },
-        });
-        engine.localPlayerId = profileRef.current.id;
-        engine.setLocalOutfit(profileRef.current.outfit);
-        engine.setThirdPerson(isThirdPerson);
-        gameEngineRef.current = engine;
-      }
+          onChestOpened: () => {
+            soundEngine.playChestOpen();
+          },
+          onLootFeedback: (feedback) => {
+            soundEngine.playPickup();
+            setLootToast({ message: feedback.message, rarity: feedback.rarity, items: feedback.items });
+            if (lootToastTimerRef.current) clearTimeout(lootToastTimerRef.current);
+            lootToastTimerRef.current = window.setTimeout(() => setLootToast(null), 2800);
+            if (feedback.weaponOffer) setWeaponOffer(feedback.weaponOffer);
+          },
+          onMatchOver: (finalRankings) => {
+            concludeMatchSession(finalRankings, false);
+          },
+        },
+        5,
+        300
+      );
+      practiceSessionRef.current = session;
+      session.start();
+    }
 
-      if (gameEngineRef.current) {
-        gameEngineRef.current.setLocalOutfit(profileRef.current.outfit);
-        gameEngineRef.current.loadMap(mapId, [], []);
-      }
-
-      if (practiceMode) {
-        practiceSessionRef.current?.stop();
-        const session = new OfflinePracticeSession(
-          mapId,
-          profileRef.current,
-          {
-            onSnapshot: (players, loot, destructibles, bunker, remSec, zones) => {
-              setRemainingTime(remSec);
-              setLivePlayers(players);
-              const me = players.find((pl) => pl.id === profileRef.current.id);
-              if (me?.weaponId) setEquippedWeaponId(me.weaponId);
-              gameEngineRef.current?.handleGameSnapshot(players, loot, destructibles, bunker, zones);
-            },
-            onKillEvent: (event) => {
-              setKillFeed((prev) => [
-                ...prev.slice(-4),
-                { killer: event.killerName, victim: event.victimName, weapon: event.weaponName, isHeadshot: event.isHeadshot },
-              ]);
-            },
-            onHitFeedback: (_dmg, isHeadshot) => {
-              setHitMarker(true);
-              setIsHeadshotMarker(isHeadshot);
-              soundEngine.playHitMarker(isHeadshot);
-              setTimeout(() => setHitMarker(false), 120);
-            },
-            onGrenadeThrown: (event) => {
-              gameEngineRef.current?.spawnGrenadeThrown(event.origin, event.target, event.detonateAt, event.grenadeType);
-            },
-            onFlashEffect: (intensity, durationMs) => {
-              gameEngineRef.current?.triggerFlashbangEffect(intensity, durationMs);
-            },
-            onPlayerRespawned: (player) => {
-              if (player.id === profileRef.current.id) {
-                setWeaponOffer(null);
-                if (player.weaponId) setEquippedWeaponId(player.weaponId);
-              }
-              gameEngineRef.current?.handlePlayerRespawned(player);
-            },
-            onBunkerCodeResult: (success, msg) => {
-              if (success) {
-                soundEngine.playKeypadSuccess();
-                soundEngine.playBunkerDoorOpen();
-              } else {
-                soundEngine.playKeypadError();
-              }
-              setBunkerCodeResult({ success, message: msg, nonce: Date.now() });
-            },
-            onChestOpened: () => {
-              soundEngine.playChestOpen();
-            },
-            onLootFeedback: (feedback) => {
-              soundEngine.playPickup();
-              setLootToast({ message: feedback.message, rarity: feedback.rarity, items: feedback.items });
-              if (lootToastTimerRef.current) clearTimeout(lootToastTimerRef.current);
-              lootToastTimerRef.current = window.setTimeout(() => setLootToast(null), 2800);
-              if (feedback.weaponOffer) setWeaponOffer(feedback.weaponOffer);
-            },
-            onMatchOver: (finalRankings) => {
-              concludeMatchSession(finalRankings, false);
-            },
-          },
-          5,
-          300
-        );
-        practiceSessionRef.current = session;
-        session.start();
-      }
-    });
-  };
+    setHudVersion((v) => v + 1);
+  }, [gameState, matchInitNonce]);
 
   const handleStartPractice = (mapId: MapId) => {
     void preloadMatchAssets();
@@ -794,6 +815,7 @@ export default function App() {
   };
 
   const handleLeaveMatch = () => {
+    pendingMatchInitRef.current = null;
     soundEngine.stopAmbience();
     practiceSessionRef.current?.stop();
     practiceSessionRef.current = null;
@@ -818,17 +840,27 @@ export default function App() {
   };
 
   return (
-    <div className="fixed inset-0 w-[100dvw] h-[100dvh] max-w-[100dvw] max-h-[100dvh] overflow-hidden bg-black font-sans select-none">
-      {/* 3D WebGL Canvas Isolated Mount Container */}
+    <div className="fixed inset-0 w-[100dvw] h-[100dvh] max-w-[100dvw] max-h-[100dvh] overflow-hidden bg-neutral-950 font-sans select-none">
+      {/* Match Viewport Stage (Clamped to visible phone frame on mobile preview so crosshair & touch HUD never go off-screen) */}
       <div
-        ref={canvasMountRef}
-        className={`absolute inset-0 z-0 ${gameState === 'playing' ? 'block' : 'hidden'}`}
-      />
+        className="relative w-full overflow-hidden bg-neutral-950"
+        style={
+          gameState === 'playing' && matchViewport.clampedHeight
+            ? { height: `${matchViewport.clampedHeight}px` }
+            : { height: '100%' }
+        }
+      >
+        {/* 3D WebGL Canvas Isolated Mount Container */}
+        <div
+          ref={canvasMountRef}
+          className={`absolute inset-0 z-0 bg-neutral-950 ${gameState === 'playing' ? 'block' : 'hidden'}`}
+        />
 
-      {/* GAMEPLAY HUD OVERLAY */}
-      {gameState === 'playing' && (
-        <HUD
-          playerState={gameEngineRef.current?.localState ?? null}
+        {/* GAMEPLAY HUD OVERLAY */}
+        {gameState === 'playing' && (
+          <HUD
+            compact={matchViewport.isCompactViewport}
+            playerState={gameEngineRef.current?.localState ?? null}
           equippedWeaponId={equippedWeaponId}
           mapId={isPracticeMode ? practiceMapId : currentRoom?.selectedMap || 'military_base'}
           remainingSeconds={remainingTime}
@@ -929,6 +961,7 @@ export default function App() {
           onReturnToGame={returnToGameCanvas}
         />
       )}
+      </div>
 
       {/* MINECRAFT-STYLE VIRTUAL BACKPACK MODAL */}
       {gameState === 'playing' && isBackpackOpen && (
@@ -1023,7 +1056,10 @@ export default function App() {
       {gameState === 'results' && matchOverBanner && (
         <div
           onClick={() => setMatchOverBanner(false)}
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex flex-col items-center justify-center gap-2 text-white cursor-pointer animate-fade-in"
+          className={`fixed top-0 left-0 right-0 ${
+            matchViewport.clampedHeight ? '' : 'bottom-0'
+          } z-50 bg-black/80 backdrop-blur-sm flex flex-col items-center justify-center gap-2 text-white cursor-pointer animate-fade-in`}
+          style={matchViewport.clampedHeight ? { height: `${matchViewport.clampedHeight}px` } : undefined}
         >
           <span className="text-xs font-mono uppercase tracking-[0.35em] text-amber-400 font-bold">
             OPERATION CONCLUDED
@@ -1195,8 +1231,13 @@ export default function App() {
 
       {/* 60-SECOND RECONNECT COUNTDOWN OVERLAY WHEN MULTIPLAYER WS DROPS */}
       {!isConnected && (gameState === 'lobby' || gameState === 'playing') && !isPracticeMode && (
-        <div className="fixed inset-0 z-[110] bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="max-w-md w-full bg-neutral-900 border-2 border-amber-400/60 rounded-3xl p-6 shadow-2xl text-white flex flex-col gap-4">
+        <div
+          className={`fixed top-0 left-0 right-0 ${
+            matchViewport.clampedHeight ? '' : 'bottom-0'
+          } z-[110] bg-black/80 backdrop-blur-md flex items-center justify-center p-3`}
+          style={matchViewport.clampedHeight ? { height: `${matchViewport.clampedHeight}px` } : undefined}
+        >
+          <div className="max-w-md w-full max-h-[96%] overflow-y-auto touch-pan-y bg-neutral-900 border-2 border-amber-400/60 rounded-3xl p-4 sm:p-6 shadow-2xl text-white flex flex-col gap-3 sm:gap-4">
             <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
               <div className="flex items-center gap-2.5 text-amber-400 font-mono text-xs font-black uppercase tracking-wider">
                 <AlertTriangle className="w-5 h-5 text-amber-400" />

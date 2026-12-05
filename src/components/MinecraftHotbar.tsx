@@ -20,6 +20,7 @@ interface MinecraftHotbarProps {
   onMedkit: () => void;
   onFood?: () => void;
   onOpenBackpack: (focusCategory?: 'gun' | 'melee' | 'grenade' | 'medkit' | 'food' | 'card' | 'cipher') => void;
+  compact?: boolean;
   opacity?: number;
   offsetX?: number;
   offsetY?: number;
@@ -35,6 +36,7 @@ export const MinecraftHotbar: React.FC<MinecraftHotbarProps> = ({
   onMedkit,
   onFood,
   onOpenBackpack,
+  compact = false,
   opacity = 1,
   offsetX = 0,
   offsetY = 0,
@@ -66,12 +68,17 @@ export const MinecraftHotbar: React.FC<MinecraftHotbarProps> = ({
     (hasKeycard ? 1 : 0) +
     (discoveredCode ? 1 : 0);
 
+  const slotSizeClass = compact ? 'w-7 h-7' : 'w-9 h-9 sm:w-11 sm:h-11';
   const slotBaseClass =
-    'relative w-9 h-9 sm:w-11 sm:h-11 rounded-[4px] flex items-center justify-center shrink-0 transition duration-100 touch-manipulation select-none active:scale-95 border-2 shadow-[inset_2px_2px_0_rgba(0,0,0,0.78),inset_-2px_-2px_0_rgba(255,255,255,0.08)]';
+    `relative ${slotSizeClass} rounded-[4px] flex items-center justify-center shrink-0 transition duration-100 touch-manipulation select-none active:scale-95 border-2 shadow-[inset_2px_2px_0_rgba(0,0,0,0.78),inset_-2px_-2px_0_rgba(255,255,255,0.08)]`;
 
   return (
     <div
-      className="absolute bottom-2.5 sm:bottom-4 left-[152px] right-[282px] lg:left-1/2 lg:right-auto lg:-translate-x-1/2 flex flex-col items-center gap-1 pointer-events-none z-30"
+      className={
+        compact
+          ? 'absolute bottom-1.5 left-[142px] right-[268px] flex flex-col items-center gap-0.5 pointer-events-none z-30'
+          : 'absolute bottom-2.5 sm:bottom-4 left-[152px] right-[282px] lg:left-1/2 lg:right-auto lg:-translate-x-1/2 flex flex-col items-center gap-1 pointer-events-none z-30'
+      }
       onTouchStart={(e) => e.stopPropagation()}
     >
       <div
@@ -84,18 +91,20 @@ export const MinecraftHotbar: React.FC<MinecraftHotbarProps> = ({
               : undefined,
         }}
       >
-      {/* Active Item Caption */}
-      <div className={`hidden sm:flex items-center gap-2 px-2.5 py-0.5 rounded bg-neutral-950/85 border text-[10px] font-mono text-neutral-200 shadow-md whitespace-nowrap ${highContrast ? 'border-white/60' : 'border-white/10'}`}>
-        <span className="font-bold text-amber-300">{activeWep.name}</span>
-        {activeWep.category !== 'melee' && (
-          <span className="text-neutral-400 tabular-nums">
-            {playerState?.ammo ?? activeWep.magazineSize}/{playerState?.reserveAmmo ?? activeWep.reserveAmmo}
-          </span>
-        )}
-      </div>
+      {/* Active Item Caption (Hidden in compact landscape so center sightline stays wide open) */}
+      {!compact && (
+        <div className={`hidden sm:flex items-center gap-2 px-2.5 py-0.5 rounded bg-neutral-950/85 border text-[10px] font-mono text-neutral-200 shadow-md whitespace-nowrap ${highContrast ? 'border-white/60' : 'border-white/10'}`}>
+          <span className="font-bold text-amber-300">{activeWep.name}</span>
+          {activeWep.category !== 'melee' && (
+            <span className="text-neutral-400 tabular-nums">
+              {playerState?.ammo ?? activeWep.magazineSize}/{playerState?.reserveAmmo ?? activeWep.reserveAmmo}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Minecraft-Style Segmented Slot Strip */}
-      <div className={`pointer-events-auto max-w-full overflow-x-auto bg-neutral-900/95 backdrop-blur-md border-2 shadow-[0_8px_24px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.14)] rounded-md p-1 flex items-center gap-1 ${highContrast ? 'border-white/75' : 'border-neutral-600/80'}`}>
+      <div className={`pointer-events-auto max-w-full overflow-x-auto bg-neutral-900/95 backdrop-blur-md border-2 shadow-[0_8px_24px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.14)] rounded-md ${compact ? 'p-0.5 gap-0.5' : 'p-1 gap-1'} flex items-center ${highContrast ? 'border-white/75' : 'border-neutral-600/80'}`}>
         {/* GUNS (Slots 1-3) + MELEE (Slot 4) */}
         {[
           { slot: 0, key: '1', role: 'PRI', id: slotWepIds[0], empty: !slotWepIds[0] },

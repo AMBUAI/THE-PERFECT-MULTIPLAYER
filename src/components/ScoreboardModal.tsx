@@ -2,6 +2,7 @@ import React from 'react';
 import { Trophy, RotateCcw, Home } from 'lucide-react';
 import { MatchRankingRow } from '../../shared/types.ts';
 import { soundEngine } from '../audio/SoundSystem.ts';
+import { useMatchViewport } from './LandscapeFitContainer.tsx';
 
 interface ScoreboardModalProps {
   rankings: MatchRankingRow[];
@@ -20,17 +21,22 @@ export const ScoreboardModal: React.FC<ScoreboardModalProps> = ({
   onReturnToLobby,
   onReturnToMenu,
 }) => {
+  const matchViewport = useMatchViewport();
+
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-5 animate-fade-in"
+      className={`fixed top-0 left-0 right-0 ${
+        matchViewport.clampedHeight ? '' : 'bottom-0'
+      } z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-5 animate-fade-in`}
       style={{
+        height: matchViewport.clampedHeight ? `${matchViewport.clampedHeight}px` : undefined,
         paddingTop: 'max(0.5rem, env(safe-area-inset-top, 0px))',
         paddingRight: 'max(0.5rem, env(safe-area-inset-right, 0px))',
         paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom, 0px))',
         paddingLeft: 'max(0.5rem, env(safe-area-inset-left, 0px))',
       }}
     >
-      <div className="bg-neutral-900 border border-neutral-700 rounded-2xl sm:rounded-3xl max-w-2xl w-full max-h-[96dvh] p-3.5 sm:p-5 shadow-2xl flex flex-col gap-3 sm:gap-4 text-white overflow-hidden">
+      <div className="bg-neutral-900 border border-neutral-700 rounded-2xl sm:rounded-3xl max-w-2xl w-full max-h-[96%] p-3 sm:p-5 shadow-2xl flex flex-col gap-2.5 sm:gap-4 text-white overflow-hidden">
         {/* Header */}
         <div className="text-center flex flex-col items-center gap-0.5 border-b border-neutral-800 pb-2.5 shrink-0">
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 mb-0.5">

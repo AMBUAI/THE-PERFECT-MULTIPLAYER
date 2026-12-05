@@ -158,6 +158,9 @@ export class GameEngine {
   private frameId: number = 0;
   private isDisposed: boolean = false;
   private isOverlayOpen: boolean = false;
+  private resizeObserver: ResizeObserver | null = null;
+  private skyDomeMesh: THREE.Object3D | null = null;
+  private loopErrorLogged: boolean = false;
   private clock = new THREE.Clock();
   private callbacks: EngineCallbacks;
 
@@ -459,15 +462,19 @@ export class GameEngine {
     this.ensureWeaponModelsLoaded();
     this.ensurePropModelsLoaded();
 
-    const width = this.container.clientWidth || window.innerWidth;
-    const height = this.container.clientHeight || window.innerHeight;
+    const width = Math.max(1, this.container.clientWidth || window.innerWidth);
+    const height = Math.max(1, this.container.clientHeight || window.innerHeight);
+    this.renderer.domElement.style.display = 'block';
+    this.renderer.domElement.style.width = '100%';
+    this.renderer.domElement.style.height = '100%';
     this.renderer.setSize(width, height);
     this.renderer.domElement.addEventListener('webglcontextlost', this.onContextLost, false);
     this.renderer.domElement.addEventListener('webglcontextrestored', this.onContextRestored, false);
     this.container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(75, width / height, 0.05, this.isMobile ? 220 : 500);
+    // Keep camera.far >= 420 on mobile so sky_dome (radius >= 260) never gets far-plane clipped
+    this.camera = new THREE.PerspectiveCamera(75, width / height, 0.05, this.isMobile ? 420 : 560);
     this.scene.add(this.camera);
 
     // Studio IBL Environment Reflection (for crisp metalness & lenses)
@@ -534,10 +541,14 @@ export class GameEngine {
       this.composer.addPass(new ShaderPass(TacticalVignetteShader));
     }
 
-    // Viewmodel setup in camera space + close-range fill light so weapons stay crisp indoors/away from sun
-    const viewmodelKeyFill = new THREE.PointLight(0xe2eeff, 0.85, 3.2, 1.4);
+    // Viewmodel setup in camera space + close-range fill & rim lights so weapons stay crisp indoors and on mobile
+    const viewmodelKeyFill = new THREE.PointLight(0xeef5ff, this.isMobile ? 1.12 : 0.92, 3.6, 1.3);
     viewmodelKeyFill.position.set(0.45, 0.42, 0.2);
     this.camera.add(viewmodelKeyFill);
+
+    const viewmodelRimFill = new THREE.PointLight(0xffe9c7, this.isMobile ? 0.45 : 0.3, 2.8, 1.5);
+    viewmodelRimFill.position.set(-0.35, 0.2, -0.55);
+    this.camera.add(viewmodelRimFill);
 
     this.camera.add(this.viewModelGroup);
     this.viewModelGroup.position.set(0.24, -0.22, -0.45);
@@ -569,6 +580,10 @@ export class GameEngine {
 
     this.applyRuntimeSettings();
     window.addEventListener('resize', this.onResize);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.onResize());
+      this.resizeObserver.observe(this.container);
+    }
     this.updateViewModelWeapon(this.currentWeaponId);
     this.startLoop();
   }
@@ -635,31 +650,29 @@ export class GameEngine {
     const isDesert = mapId === 'desert_outpost';
     const isDarkMap = mapId === 'underground_bunker' || mapId === 'dense_forest';
 
-    const fogDensity = isSnowBase
-      ? 0.0038
+    const baseFogDensity = isSnowBase
+      ? 0.0036
       : meta.size === 'large'
-      ? 0.0034
+      ? 0.0032
       : meta.size === 'medium'
-      ? 0.0046
-      : 0.006;
+      ? 0.0044
+      : 0.0056;
+    const fogDensity = !this.composer ? baseFogDensity * (isSnowBase ? 0.9 : 0.76) : baseFogDensity;
     this.scene.fog = new THREE.FogExp2(parseInt(meta.fogColor.replace('#', '0x')), fogDensity);
     this.scene.background = new THREE.Color(meta.skyColor);
 
-    this.renderer.toneMappingExposure = isSnowBase
-      ? 0.94
-      : isDesert
-      ? 1.0
-      : isDarkMap
-      ? 1.12
-      : 1.06;
-    this.scene.environmentIntensity = isSnowBase ? 0.56 : isDesert ? 0.76 : 0.88;
+    // Keep Arctic glare strictly controlled while brightening dull non-snow mobile direct renders
+    const mobileExposureOffset = !this.composer ? (isSnowBase ? 0.03 : isDarkMap ? 0.14 : 0.11) : 0;
+    this.renderer.toneMappingExposure =
+      (isSnowBase ? 0.94 : isDesert ? 1.0 : isDarkMap ? 1.12 : 1.06) + mobileExposureOffset;
+    this.scene.environmentIntensity = isSnowBase ? 0.56 : isDesert ? 0.78 : !this.composer ? 0.96 : 0.88;
 
-    this.sunLight.color.setHex(isSnowBase ? 0xeef5fc : isDesert ? 0xfff0d4 : 0xfff2d8);
+    this.sunLight.color.setHex(isSnowBase ? 0xeef5fc : isDesert ? 0xfff0d4 : 0xfff3dc);
     this.sunLight.intensity = isSnowBase
       ? 1.24
       : isDesert
-      ? (meta.lightIntensity || 1.0) * 1.42
-      : (meta.lightIntensity || 1.0) * 1.54;
+      ? (meta.lightIntensity || 1.0) * 1.44
+      : (meta.lightIntensity || 1.0) * (!this.composer ? 1.68 : 1.54);
 
     const shadowHalf = meta.size === 'large' ? 92 : 64;
     this.sunLight.shadow.camera.left = -shadowHalf;
@@ -672,8 +685,8 @@ export class GameEngine {
       ? 0.66
       : isDesert
       ? 0.68 + (meta.lightIntensity || 1.0) * 0.16
-      : 0.72 + (meta.lightIntensity || 1.0) * 0.2;
-    this.hemiLight.color.set(meta.skyColor).lerp(new THREE.Color(isSnowBase ? 0x9bb3c9 : 0xcfe6ff), 0.32);
+      : (0.74 + (meta.lightIntensity || 1.0) * 0.2) * (!this.composer ? 1.08 : 1.0);
+    this.hemiLight.color.set(meta.skyColor).lerp(new THREE.Color(isSnowBase ? 0x9bb3c9 : 0xd6ebff), 0.36);
     this.hemiLight.groundColor.set(meta.groundColor);
 
     if (this.bloomPass) {
@@ -683,6 +696,7 @@ export class GameEngine {
     }
 
     const built = MapBuilder.buildMap(mapId, this.scene, loot, destructibles, bunker);
+    this.skyDomeMesh = this.scene.getObjectByName('sky_dome') || null;
     this.colliders = built.colliders;
     this.interactables = built.interactables;
     for (const obj of this.interactables) {
@@ -709,6 +723,9 @@ export class GameEngine {
 
     // Ensure custom GLB prop models (military crate, etc.) upgrade chests once loaded
     this.ensurePropModelsLoaded();
+
+    // Sync canvas size & projection aspect immediately after map load
+    this.onResize();
   }
 
   private rebuildWorldCollisionMeshes() {
@@ -2683,17 +2700,27 @@ export class GameEngine {
       const rawDt = this.clock.getDelta();
       const dt = Math.min(rawDt, 0.05);
 
-      this.updateSimulation(dt);
-      if (
-        !this.isContextLost &&
-        this.container.clientWidth > 0 &&
-        this.container.clientHeight > 0 &&
-        isRendererContextHealthy(this.renderer)
-      ) {
-        if (this.composer && !this.isSoftwareGl) {
-          this.composer.render();
-        } else {
-          this.renderer.render(this.scene, this.camera);
+      try {
+        this.updateSimulation(dt);
+        if (this.skyDomeMesh) {
+          this.skyDomeMesh.position.set(this.camera.position.x, 0, this.camera.position.z);
+        }
+        if (
+          !this.isContextLost &&
+          this.container.clientWidth > 0 &&
+          this.container.clientHeight > 0 &&
+          isRendererContextHealthy(this.renderer)
+        ) {
+          if (this.composer && !this.isSoftwareGl) {
+            this.composer.render();
+          } else {
+            this.renderer.render(this.scene, this.camera);
+          }
+        }
+      } catch (err) {
+        if (!this.loopErrorLogged) {
+          this.loopErrorLogged = true;
+          console.error('GameEngine frame error recovered:', err);
         }
       }
 
@@ -3596,8 +3623,8 @@ export class GameEngine {
 
   private onResize = () => {
     if (!this.container || this.isDisposed) return;
-    const width = this.container.clientWidth || window.innerWidth;
-    const height = this.container.clientHeight || window.innerHeight;
+    const width = Math.max(1, this.container.clientWidth || window.innerWidth);
+    const height = Math.max(1, this.container.clientHeight || window.innerHeight);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
@@ -3613,6 +3640,9 @@ export class GameEngine {
     this.isDisposed = true;
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    this.skyDomeMesh = null;
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);

@@ -108,6 +108,7 @@ interface HUDProps {
   weaponOffer?: WeaponOfferPrompt | null;
   onAcceptWeaponOffer?: (slot: number) => void;
   onDismissWeaponOffer?: () => void;
+  compact?: boolean;
 }
 
 const THROWABLE_LABELS: Record<ThrowableType, string> = {
@@ -163,6 +164,7 @@ export const HUD: React.FC<HUDProps> = ({
   weaponOffer,
   onAcceptWeaponOffer,
   onDismissWeaponOffer,
+  compact = false,
 }) => {
   const [chatOpen, setChatOpen] = useState(false);
   const [chatInput, setChatInput] = useState('');
@@ -180,6 +182,7 @@ export const HUD: React.FC<HUDProps> = ({
   const [joystickSprinting, setJoystickSprinting] = useState(false);
   const touchIdRef = useRef<number | null>(null);
   const joyCenterRef = useRef({ x: 0, y: 0 });
+  const joyRadiusRef = useRef(44);
 
   // Right side aim touch handlers
   const aimTouchIdRef = useRef<number | null>(null);
@@ -219,17 +222,19 @@ export const HUD: React.FC<HUDProps> = ({
         x: rect.left + rect.width / 2,
         y: rect.top + rect.height / 2,
       };
+      joyRadiusRef.current = Math.max(24, rect.width * 0.42);
     }
   };
 
   const handleJoystickTouchMove = (e: React.TouchEvent) => {
     e.stopPropagation();
+    const maxR = joyRadiusRef.current || 44;
     for (let i = 0; i < e.changedTouches.length; i++) {
       const touch = e.changedTouches[i];
       if (touch.identifier === touchIdRef.current) {
         const dx = touch.clientX - joyCenterRef.current.x;
         const dy = touch.clientY - joyCenterRef.current.y;
-        const dist = Math.min(48, Math.sqrt(dx * dx + dy * dy));
+        const dist = Math.min(maxR, Math.sqrt(dx * dx + dy * dy));
         const angle = Math.atan2(dy, dx);
 
         const clampedX = Math.cos(angle) * dist;
@@ -237,8 +242,8 @@ export const HUD: React.FC<HUDProps> = ({
         setJoystickPos({ x: clampedX, y: clampedY });
 
         // Forward: -Y in screen space is +forward in 3D
-        const forward = -(clampedY / 48);
-        const strafe = clampedX / 48;
+        const forward = -(clampedY / maxR);
+        const strafe = clampedX / maxR;
         setJoystickSprinting(forward >= 0.85 && !effectiveAiming);
         onMoveInput(forward, strafe);
       }
@@ -558,10 +563,12 @@ export const HUD: React.FC<HUDProps> = ({
       }}
       onPointerLeave={() => onFireEnd?.()}
       onPointerCancel={() => onFireEnd?.()}
-      className={`w-14 h-14 sm:w-20 sm:h-20 rounded-full border-2 flex items-center justify-center text-white font-black font-mono tracking-widest active:scale-95 active:brightness-125 transition touch-none ${
+      className={`${
+        compact ? 'w-14 h-14 text-[11px]' : 'w-14 h-14 sm:w-20 sm:h-20 text-[11px] sm:text-sm'
+      } rounded-full border-2 flex items-center justify-center text-white font-black font-mono tracking-widest active:scale-95 active:brightness-125 transition touch-none ${
         isMelee
-          ? 'bg-gradient-to-br from-orange-500 to-red-700 border-orange-300/90 shadow-[0_0_24px_rgba(249,115,22,0.5)] text-[10px] sm:text-xs'
-          : 'bg-gradient-to-br from-red-600 to-red-700 border-red-400/80 shadow-[0_0_24px_rgba(239,68,68,0.45)] text-[11px] sm:text-sm'
+          ? 'bg-gradient-to-br from-orange-500 to-red-700 border-orange-300/90 shadow-[0_0_24px_rgba(249,115,22,0.5)]'
+          : 'bg-gradient-to-br from-red-600 to-red-700 border-red-400/80 shadow-[0_0_24px_rgba(239,68,68,0.45)]'
       }`}
       title={isMelee ? 'Melee Attack Swing' : 'Fire Weapon'}
     >
@@ -571,7 +578,7 @@ export const HUD: React.FC<HUDProps> = ({
 
   return (
     <div
-      className="fixed inset-0 w-[100dvw] h-[100dvh] select-none overflow-hidden font-sans pointer-events-none"
+      className="absolute inset-0 w-full h-full select-none overflow-hidden font-sans pointer-events-none"
       style={{
         paddingTop: 'env(safe-area-inset-top, 0px)',
         paddingRight: 'env(safe-area-inset-right, 0px)',
@@ -622,16 +629,22 @@ export const HUD: React.FC<HUDProps> = ({
 
       {/* TOP BAR: CLEAN TACTICAL CLUSTER */}
       <div
-        className="absolute top-2 sm:top-3 left-3 sm:left-4 right-3 sm:right-4 flex items-center justify-between text-white pointer-events-auto z-30 origin-top"
+        className={`absolute ${
+          compact ? 'top-1.5 left-2 right-2' : 'top-2 sm:top-3 left-3 sm:left-4 right-3 sm:right-4'
+        } flex items-center justify-between text-white pointer-events-auto z-30 origin-top`}
         style={getClusterStyle('topBar')}
       >
         {/* Top-Left: Health & Network Status */}
-        <div className={`flex items-center gap-2 sm:gap-3 bg-neutral-950/85 backdrop-blur-md border rounded-2xl px-3 sm:px-4 py-1.5 sm:py-2 shadow-2xl ${hcBorder}`}>
-          <div className="flex flex-col gap-1 min-w-[96px] sm:min-w-[120px]">
-            <div className="flex items-center justify-between text-[11px] font-mono tracking-wider">
+        <div
+          className={`flex items-center bg-neutral-950/85 backdrop-blur-md border shadow-2xl ${hcBorder} ${
+            compact ? 'gap-2 rounded-xl px-2.5 py-1' : 'gap-2 sm:gap-3 rounded-2xl px-3 sm:px-4 py-1.5 sm:py-2'
+          }`}
+        >
+          <div className={`flex flex-col gap-0.5 ${compact ? 'min-w-[78px]' : 'min-w-[96px] sm:min-w-[120px]'}`}>
+            <div className={`flex items-center justify-between font-mono tracking-wider ${compact ? 'text-[10px]' : 'text-[11px]'}`}>
               <span className="text-neutral-400 font-semibold">HEALTH</span>
               <span className={`font-black tabular-nums ${health < 35 ? 'text-red-400' : 'text-emerald-400'}`}>
-                {health} <span className="text-[10px] text-neutral-500 font-normal">/ 100</span>
+                {health} <span className="text-[9px] text-neutral-500 font-normal">/ 100</span>
               </span>
             </div>
             {/* Health Bar Track */}
@@ -645,24 +658,24 @@ export const HUD: React.FC<HUDProps> = ({
             </div>
           </div>
 
-          <div className="h-6 w-[1px] bg-neutral-800" />
+          <div className={`${compact ? 'h-5' : 'h-6'} w-[1px] bg-neutral-800`} />
 
           {/* Latency / Practice Mode */}
           {isPracticeMode ? (
-            <div className="flex items-center gap-2 text-emerald-400 font-mono text-[11px] whitespace-nowrap">
-              <span className="font-bold uppercase">SOLO PRACTICE</span>
+            <div className="flex items-center gap-1.5 text-emerald-400 font-mono text-[10px] whitespace-nowrap">
+              <span className="font-bold uppercase">{compact ? 'PRACTICE' : 'SOLO PRACTICE'}</span>
               {onResetPractice && (
                 <button
                   type="button"
                   onClick={onResetPractice}
-                  className="px-2 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold transition"
+                  className="px-2 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 text-[9px] font-bold transition"
                 >
                   RESET
                 </button>
               )}
             </div>
           ) : (
-            <div className="flex items-center gap-1.5 text-neutral-400 font-mono text-[11px]">
+            <div className="flex items-center gap-1.5 text-neutral-400 font-mono text-[10px]">
               <div className={`w-2 h-2 rounded-full ${ping < 60 ? 'bg-emerald-400 shadow-[0_0_6px_#34d399]' : ping < 130 ? 'bg-amber-400' : 'bg-red-400'}`} />
               <span className="tabular-nums font-semibold">{ping}ms</span>
             </div>
@@ -670,19 +683,23 @@ export const HUD: React.FC<HUDProps> = ({
         </div>
 
         {/* Top-Center: Real-Time Stopwatch Timer & Sector Map */}
-        <div className={`flex items-center gap-2 bg-neutral-950/85 backdrop-blur-md border rounded-2xl px-3.5 sm:px-5 py-1.5 sm:py-2 shadow-2xl ${hcBorder}`}>
+        <div
+          className={`flex items-center bg-neutral-950/85 backdrop-blur-md border shadow-2xl ${hcBorder} ${
+            compact ? 'gap-1.5 rounded-xl px-3 py-1' : 'gap-2 rounded-2xl px-3.5 sm:px-5 py-1.5 sm:py-2'
+          }`}
+        >
           <span
-            className={`text-sm font-black font-mono tracking-widest tabular-nums ${
+            className={`${compact ? 'text-xs' : 'text-sm'} font-black font-mono tracking-widest tabular-nums ${
               remainingSeconds < 30 ? `text-red-400 font-extrabold ${reducedMotion ? '' : 'animate-pulse'}` : 'text-white'
             }`}
           >
             {timeFormatted}
           </span>
           <span className="text-neutral-600 text-xs font-mono">·</span>
-          <span className="text-[11px] font-mono uppercase tracking-wider text-amber-400 font-bold truncate max-w-[110px] sm:max-w-[140px]">
+          <span className={`${compact ? 'text-[10px] max-w-[96px]' : 'text-[11px] max-w-[110px] sm:max-w-[140px]'} font-mono uppercase tracking-wider text-amber-400 font-bold truncate`}>
             {currentMap.name.split(':')[0]}
           </span>
-          {roomMode === 'quick' && (
+          {roomMode === 'quick' && !compact && (
             <span className="hidden sm:inline-block text-[9px] font-mono font-black uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-300">
               QUICK · ROTATING
             </span>
@@ -690,22 +707,26 @@ export const HUD: React.FC<HUDProps> = ({
         </div>
 
         {/* Top-Right: Kills/Deaths & Live Scoreboard & Menu */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <button
             onClick={onOpenScoreboard}
-            className={`flex items-center gap-2 bg-neutral-950/85 backdrop-blur-md border hover:border-amber-400/60 rounded-2xl px-3 sm:px-3.5 py-1.5 sm:py-2 text-white text-xs font-mono transition shadow-2xl active:scale-95 group ${hcBorder}`}
+            className={`flex items-center gap-1.5 bg-neutral-950/85 backdrop-blur-md border hover:border-amber-400/60 text-white font-mono transition shadow-2xl active:scale-95 group ${hcBorder} ${
+              compact ? 'rounded-xl px-2.5 py-1 text-[11px]' : 'rounded-2xl px-3 sm:px-3.5 py-1.5 sm:py-2 text-xs'
+            }`}
             title="Toggle Live Scoreboard [TAB]"
           >
             <Users className="w-3.5 h-3.5 text-amber-400 group-hover:scale-110 transition" />
             <span className="text-emerald-400 font-bold">{playerState?.kills ?? 0} K</span>
             <span className="text-neutral-600">/</span>
             <span className="text-red-400 font-bold">{playerState?.deaths ?? 0} D</span>
-            <span className="text-[9px] bg-neutral-800 text-neutral-400 px-1 py-0.5 rounded font-mono hidden sm:inline">TAB</span>
+            {!compact && (
+              <span className="text-[9px] bg-neutral-800 text-neutral-400 px-1 py-0.5 rounded font-mono hidden sm:inline">TAB</span>
+            )}
           </button>
 
           <button
             onClick={onOpenPause}
-            className={`p-2 rounded-2xl bg-neutral-950/85 backdrop-blur-md border hover:border-neutral-500 text-neutral-300 hover:text-white transition shadow-2xl active:scale-95 ${hcBorder}`}
+            className={`${compact ? 'p-1.5 rounded-xl' : 'p-2 rounded-2xl'} bg-neutral-950/85 backdrop-blur-md border hover:border-neutral-500 text-neutral-300 hover:text-white transition shadow-2xl active:scale-95 ${hcBorder}`}
             title="Menu & Settings"
           >
             <ShieldAlert className="w-4 h-4" />
@@ -715,10 +736,16 @@ export const HUD: React.FC<HUDProps> = ({
 
       {/* TOP-LEFT ALWAYS-VISIBLE CIRCULAR TACTICAL MINIMAP + VAULT STATUS BADGES */}
       <div
-        className="absolute top-14 sm:top-16 left-3 sm:left-4 flex items-start gap-2.5 pointer-events-none z-25 origin-top-left"
+        className={`absolute ${
+          compact ? 'top-11 left-2 gap-2' : 'top-14 sm:top-16 left-3 sm:left-4 gap-2.5'
+        } flex items-start pointer-events-none z-25 origin-top-left`}
         style={getClusterStyle('minimap')}
       >
-        <div className={`relative w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-neutral-950/85 backdrop-blur-md border-2 shadow-2xl overflow-hidden shrink-0 ${highContrast ? 'border-white/75' : 'border-white/15'}`}>
+        <div
+          className={`relative ${
+            compact ? 'w-16 h-16' : 'w-20 h-20 sm:w-24 sm:h-24'
+          } rounded-full bg-neutral-950/85 backdrop-blur-md border-2 shadow-2xl overflow-hidden shrink-0 ${highContrast ? 'border-white/75' : 'border-white/15'}`}
+        >
           <canvas ref={minimapCanvasRef} width={112} height={112} className="w-full h-full block" />
           <span className="absolute top-0.5 left-1/2 -translate-x-1/2 text-[8px] font-mono font-black text-amber-400 leading-none">
             {rotateMinimap ? '▲' : 'N'}
@@ -726,21 +753,21 @@ export const HUD: React.FC<HUDProps> = ({
         </div>
 
         {(playerState?.hasKeycard || playerState?.discoveredCode || buffRemainingSec > 0) && (
-          <div className="flex flex-col gap-1.5 pt-0.5">
+          <div className="flex flex-col gap-1 pt-0.5">
             {playerState?.hasKeycard && (
-              <div className="flex items-center gap-1.5 bg-emerald-950/85 border border-emerald-400/50 text-emerald-300 px-2.5 py-1 rounded-xl font-mono text-[10px] font-bold shadow-lg">
-                <CreditCard className="w-3.5 h-3.5" />
+              <div className="flex items-center gap-1.5 bg-emerald-950/85 border border-emerald-400/50 text-emerald-300 px-2 py-0.5 rounded-lg font-mono text-[9px] font-bold shadow-lg">
+                <CreditCard className="w-3 h-3" />
                 <span>VAULT KEYCARD</span>
               </div>
             )}
             {playerState?.discoveredCode && (
-              <div className="flex items-center gap-1.5 bg-amber-950/85 border border-amber-400/50 text-amber-300 px-2.5 py-1 rounded-xl font-mono text-[10px] font-bold shadow-lg">
-                <KeyRound className="w-3.5 h-3.5" />
+              <div className="flex items-center gap-1.5 bg-amber-950/85 border border-amber-400/50 text-amber-300 px-2 py-0.5 rounded-lg font-mono text-[9px] font-bold shadow-lg">
+                <KeyRound className="w-3 h-3" />
                 <span>CIPHER: {playerState.discoveredCode}</span>
               </div>
             )}
             {buffRemainingSec > 0 && (
-              <div className="flex items-center gap-1 bg-cyan-950/85 border border-cyan-400/50 text-cyan-300 px-2 py-0.5 rounded-xl font-mono text-[10px] font-bold shadow-lg">
+              <div className="flex items-center gap-1 bg-cyan-950/85 border border-cyan-400/50 text-cyan-300 px-2 py-0.5 rounded-lg font-mono text-[9px] font-bold shadow-lg">
                 <Zap className="w-3 h-3" />
                 <span>+10% SPD · {buffRemainingSec}s</span>
               </div>
@@ -751,9 +778,9 @@ export const HUD: React.FC<HUDProps> = ({
 
       {/* LOOT & CHEST FEEDBACK TOAST */}
       {lootToast && (
-        <div className="absolute top-14 sm:top-16 left-1/2 -translate-x-1/2 pointer-events-none z-30 animate-fade-in">
+        <div className={`absolute ${compact ? 'top-11' : 'top-14 sm:top-16'} left-1/2 -translate-x-1/2 pointer-events-none z-30 animate-fade-in`}>
           <div
-            className={`px-4 py-1.5 rounded-2xl bg-neutral-950/90 backdrop-blur-md border shadow-2xl flex items-center gap-2 font-mono text-xs ${
+            className={`px-3 py-1 rounded-xl bg-neutral-950/90 backdrop-blur-md border shadow-2xl flex items-center gap-1.5 font-mono text-[11px] ${
               lootToast.rarity === 'legendary'
                 ? 'border-amber-400/70 text-amber-300'
                 : lootToast.rarity === 'epic'
@@ -773,14 +800,14 @@ export const HUD: React.FC<HUDProps> = ({
       )}
 
       {/* KILL FEED (Top-Right) */}
-      <div className="absolute top-16 right-4 flex flex-col gap-1 items-end pointer-events-none max-w-xs z-20">
+      <div className={`absolute ${compact ? 'top-11 right-2' : 'top-16 right-4'} flex flex-col gap-1 items-end pointer-events-none max-w-xs z-20`}>
         {killFeed.slice(-4).map((feed, i) => (
           <div
             key={i}
-            className="bg-neutral-950/80 backdrop-blur-sm border border-neutral-800/80 text-[11px] px-3 py-1 rounded-xl flex items-center gap-1.5 shadow-lg animate-fade-in font-mono"
+            className="bg-neutral-950/80 backdrop-blur-sm border border-neutral-800/80 text-[10px] px-2.5 py-0.5 rounded-lg flex items-center gap-1.5 shadow-lg animate-fade-in font-mono"
           >
             <span className="text-amber-400 font-bold">{feed.killer}</span>
-            <span className="text-neutral-500 text-[10px]">[{feed.weapon}]</span>
+            <span className="text-neutral-500 text-[9px]">[{feed.weapon}]</span>
             <span className="text-red-400 font-bold">{feed.victim}</span>
             {feed.isHeadshot && <span className="text-yellow-300 text-[10px] font-black">🎯</span>}
           </div>
@@ -794,12 +821,12 @@ export const HUD: React.FC<HUDProps> = ({
           <div
             className="absolute inset-0"
             style={{
-              background: 'radial-gradient(circle 350px at center, transparent 0%, transparent 92%, rgba(0,0,0,0.96) 98%, #000 100%)',
+              background: 'radial-gradient(circle closest-side at center, transparent 0%, transparent 90%, rgba(0,0,0,0.96) 98%, #000 100%)',
             }}
           />
 
           {/* Scope Outer Housing & Heavy Vignette Ring */}
-          <div className="relative w-[680px] h-[680px] max-w-[94vw] max-h-[94vw] rounded-full border-[8px] border-neutral-900 shadow-[0_0_0_2000px_#000,inset_0_0_90px_rgba(0,0,0,0.85)] flex items-center justify-center">
+          <div className="relative h-[84%] aspect-square max-w-[680px] max-h-[680px] rounded-full border-[8px] border-neutral-900 shadow-[0_0_0_2000px_#000,inset_0_0_90px_rgba(0,0,0,0.85)] flex items-center justify-center">
             {/* Optical Glass Reflection */}
             <div className="absolute inset-0 rounded-full bg-emerald-950/10 pointer-events-none" />
             <div className="absolute -top-16 -left-16 w-72 h-72 rounded-full bg-white/[0.03] blur-2xl pointer-events-none" />
@@ -991,7 +1018,9 @@ export const HUD: React.FC<HUDProps> = ({
 
       {/* LOWER LEFT: VIRTUAL JOYSTICK & STANCE BUTTONS */}
       <div
-        className="absolute bottom-3 left-3 sm:bottom-5 sm:left-5 pointer-events-auto flex items-end gap-2.5 sm:gap-4 z-30 origin-bottom-left"
+        className={`absolute ${
+          compact ? 'bottom-2 left-2 gap-1.5' : 'bottom-3 left-3 sm:bottom-5 sm:left-5 gap-2.5 sm:gap-4'
+        } pointer-events-auto flex items-end z-30 origin-bottom-left`}
         style={getClusterStyle('joystick')}
         onTouchStart={(e) => e.stopPropagation()}
       >
@@ -999,7 +1028,7 @@ export const HUD: React.FC<HUDProps> = ({
         {/* Modern Virtual Joystick with Auto-Sprint (>85% upward) Indicator */}
         <div className="relative flex flex-col items-center">
           {(joystickSprinting || (playerState?.isSprinting && !effectiveAiming)) && (
-            <div className="absolute -top-5 sm:-top-6 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-amber-500/90 text-black font-mono font-black text-[9px] tracking-widest uppercase shadow-[0_0_12px_rgba(245,158,11,0.5)] pointer-events-none">
+            <div className="absolute -top-5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-amber-500/90 text-black font-mono font-black text-[8px] tracking-widest uppercase shadow-[0_0_12px_rgba(245,158,11,0.5)] pointer-events-none">
               SPRINT
             </div>
           )}
@@ -1009,7 +1038,9 @@ export const HUD: React.FC<HUDProps> = ({
             onTouchMove={handleJoystickTouchMove}
             onTouchEnd={handleJoystickTouchEnd}
             onTouchCancel={handleJoystickTouchEnd}
-            className={`relative w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-neutral-950/60 backdrop-blur-md border flex items-center justify-center shadow-2xl touch-none transition-colors ${
+            className={`relative ${
+              compact ? 'w-[84px] h-[84px]' : 'w-24 h-24 sm:w-28 sm:h-28'
+            } rounded-full bg-neutral-950/60 backdrop-blur-md border flex items-center justify-center shadow-2xl touch-none transition-colors ${
               joystickSprinting
                 ? 'border-white/15 border-t-amber-400 shadow-[0_-4px_16px_rgba(245,158,11,0.25)]'
                 : 'border-white/15'
@@ -1021,7 +1052,9 @@ export const HUD: React.FC<HUDProps> = ({
 
             {/* Smooth Thumb Knob */}
             <div
-              className={`w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gradient-to-br border shadow-[0_4px_12px_rgba(0,0,0,0.5)] flex items-center justify-center ${
+              className={`${
+                compact ? 'w-9 h-9' : 'w-10 h-10 sm:w-12 sm:h-12'
+              } rounded-full bg-gradient-to-br border shadow-[0_4px_12px_rgba(0,0,0,0.5)] flex items-center justify-center ${
                 joystickSprinting ? 'from-amber-200 to-amber-400 border-amber-100' : 'from-neutral-200 to-neutral-400 border-white/80'
               }`}
               style={{
@@ -1035,18 +1068,22 @@ export const HUD: React.FC<HUDProps> = ({
         </div>
 
         {/* Clean Stance Control Stack (Jump, Crouch, Prone) */}
-        <div className="flex flex-col gap-1.5 sm:gap-2">
+        <div className={`flex flex-col ${compact ? 'gap-1' : 'gap-1.5 sm:gap-2'}`}>
           <button
             type="button"
             onClick={onJump}
-            className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-neutral-950/70 backdrop-blur-md border border-white/15 hover:border-amber-400/50 text-white font-mono font-bold text-[10px] sm:text-[11px] flex items-center justify-center active:scale-95 shadow-xl transition touch-manipulation"
+            className={`${
+              compact ? 'w-10 h-7 rounded-lg text-[9px]' : 'w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl text-[10px] sm:text-[11px]'
+            } bg-neutral-950/70 backdrop-blur-md border border-white/15 hover:border-amber-400/50 text-white font-mono font-bold flex items-center justify-center active:scale-95 shadow-xl transition touch-manipulation`}
           >
             JUMP
           </button>
           <button
             type="button"
             onClick={onCrouch}
-            className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl border font-mono font-bold text-[9px] sm:text-[11px] flex items-center justify-center active:scale-95 shadow-xl transition touch-manipulation ${
+            className={`${
+              compact ? 'w-10 h-7 rounded-lg text-[8px]' : 'w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl text-[9px] sm:text-[11px]'
+            } border font-mono font-bold flex items-center justify-center active:scale-95 shadow-xl transition touch-manipulation ${
               playerState?.isCrouching
                 ? 'bg-amber-500 text-black border-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.4)]'
                 : 'bg-neutral-950/70 backdrop-blur-md border-white/15 text-white hover:border-neutral-500'
@@ -1057,7 +1094,9 @@ export const HUD: React.FC<HUDProps> = ({
           <button
             type="button"
             onClick={onProne}
-            className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl border font-mono font-bold text-[10px] sm:text-[11px] flex items-center justify-center active:scale-95 shadow-xl transition touch-manipulation ${
+            className={`${
+              compact ? 'w-10 h-7 rounded-lg text-[9px]' : 'w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl text-[10px] sm:text-[11px]'
+            } border font-mono font-bold flex items-center justify-center active:scale-95 shadow-xl transition touch-manipulation ${
               playerState?.isProne
                 ? 'bg-amber-500 text-black border-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.4)]'
                 : 'bg-neutral-950/70 backdrop-blur-md border-white/15 text-white hover:border-neutral-500'
@@ -1077,6 +1116,7 @@ export const HUD: React.FC<HUDProps> = ({
         onMedkit={onMedkit}
         onFood={onFood}
         onOpenBackpack={(cat) => onOpenBackpack?.(cat)}
+        compact={compact}
         opacity={hudOpacityRatio}
         offsetX={hudLayout.hotbar.offsetX}
         offsetY={hudLayout.hotbar.offsetY}
@@ -1086,16 +1126,20 @@ export const HUD: React.FC<HUDProps> = ({
 
       {/* LOWER RIGHT: COMBAT SUITE (FIRE, ADS, RELOAD, 2x2 TACTICALS) WITH SAFE SPACING */}
       <div
-        className="absolute bottom-3 right-3 sm:bottom-5 sm:right-5 pointer-events-auto flex items-end gap-2 sm:gap-3.5 z-30 origin-bottom-right"
+        className={`absolute ${
+          compact ? 'bottom-2 right-2 gap-1.5' : 'bottom-3 right-3 sm:bottom-5 sm:right-5 gap-2 sm:gap-3.5'
+        } pointer-events-auto flex items-end z-30 origin-bottom-right`}
         style={getClusterStyle('actionPad')}
         onTouchStart={(e) => e.stopPropagation()}
       >
         {/* Tactical Actions 2x2 Grid (Camera, Medkit, Food/Drink, Grenade) */}
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className={`grid grid-cols-2 ${compact ? 'gap-1' : 'gap-1.5'}`}>
           <button
             type="button"
             onClick={onToggleCamera}
-            className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl backdrop-blur-md border font-mono font-bold text-[8px] sm:text-[9px] flex flex-col items-center justify-center gap-0.5 shadow-xl active:scale-95 transition touch-manipulation ${
+            className={`${
+              compact ? 'w-8 h-8 rounded-lg text-[7px]' : 'w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl text-[8px] sm:text-[9px]'
+            } backdrop-blur-md border font-mono font-bold flex flex-col items-center justify-center gap-0.5 shadow-xl active:scale-95 transition touch-manipulation ${
               isThirdPerson
                 ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.35)]'
                 : 'bg-neutral-950/70 border-white/15 hover:border-amber-400/60 text-neutral-300 hover:text-white'
@@ -1109,7 +1153,9 @@ export const HUD: React.FC<HUDProps> = ({
           <button
             type="button"
             onClick={onMedkit}
-            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-neutral-950/70 backdrop-blur-md border border-white/15 hover:border-emerald-400/60 text-emerald-400 font-bold text-[8px] sm:text-[9px] font-mono flex flex-col items-center justify-center shadow-xl active:scale-95 transition touch-manipulation"
+            className={`${
+              compact ? 'w-8 h-8 rounded-lg text-[7px]' : 'w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl text-[8px] sm:text-[9px]'
+            } bg-neutral-950/70 backdrop-blur-md border border-white/15 hover:border-emerald-400/60 text-emerald-400 font-bold font-mono flex flex-col items-center justify-center shadow-xl active:scale-95 transition touch-manipulation`}
             title="Use Medkit [H]"
           >
             <span className="leading-none">MED</span>
@@ -1120,7 +1166,9 @@ export const HUD: React.FC<HUDProps> = ({
             type="button"
             onClick={() => onFood?.()}
             disabled={foodCount <= 0}
-            className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl backdrop-blur-md border font-bold text-[8px] font-mono flex flex-col items-center justify-center shadow-xl active:scale-95 transition touch-manipulation ${
+            className={`${
+              compact ? 'w-8 h-8 rounded-lg text-[7px]' : 'w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl text-[8px]'
+            } backdrop-blur-md border font-bold font-mono flex flex-col items-center justify-center shadow-xl active:scale-95 transition touch-manipulation ${
               foodCount > 0
                 ? nextFoodDef?.category === 'drink'
                   ? 'bg-neutral-950/70 border-white/15 hover:border-cyan-400/60 text-cyan-300'
@@ -1136,21 +1184,23 @@ export const HUD: React.FC<HUDProps> = ({
             <span className="text-white text-[8px] opacity-80 leading-none mt-0.5">x{foodCount}</span>
           </button>
 
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-0.5">
             <button
               type="button"
               onClick={onGrenade}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-neutral-950/70 backdrop-blur-md border border-white/15 hover:border-amber-400/60 text-amber-400 font-bold text-[8px] sm:text-[9px] font-mono flex flex-col items-center justify-center shadow-xl active:scale-95 transition touch-manipulation"
+              className={`${
+                compact ? 'w-8 h-7 rounded-lg text-[7px]' : 'w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl text-[8px] sm:text-[9px]'
+              } bg-neutral-950/70 backdrop-blur-md border border-white/15 hover:border-amber-400/60 text-amber-400 font-bold font-mono flex flex-col items-center justify-center shadow-xl active:scale-95 transition touch-manipulation`}
               title={`Throw ${THROWABLE_LABELS[selectedThrowableType]} [G] · Cycle [Q]`}
             >
               <span className="leading-none">{THROWABLE_LABELS[selectedThrowableType]}</span>
-              <span className="text-white text-[8px] opacity-80 leading-none mt-0.5">x{selectedThrowableCount}</span>
+              <span className="text-white text-[7px] opacity-80 leading-none mt-0.5">x{selectedThrowableCount}</span>
             </button>
             {onCycleThrowableType && (
               <button
                 type="button"
                 onClick={onCycleThrowableType}
-                className="w-9 sm:w-10 py-0.5 rounded-lg bg-neutral-900/90 border border-white/10 hover:border-amber-400/60 text-[7px] font-mono font-bold text-neutral-300 leading-none text-center touch-manipulation"
+                className={`${compact ? 'w-8' : 'w-9 sm:w-10'} py-0.5 rounded-md bg-neutral-900/90 border border-white/10 hover:border-amber-400/60 text-[7px] font-mono font-bold text-neutral-300 leading-none text-center touch-manipulation`}
                 title="Cycle Throwable Type [Q]"
               >
                 [Q]
@@ -1160,39 +1210,47 @@ export const HUD: React.FC<HUDProps> = ({
         </div>
 
         {/* Ammo Readout, Attachments Strip & Reload (or Melee Status) */}
-        <div className="flex flex-col items-end gap-1 sm:gap-2">
-          {activeAttachments.length > 0 && (
+        <div className="flex flex-col items-end gap-1">
+          {activeAttachments.length > 0 && !compact && (
             <div className="flex items-center gap-1 bg-neutral-950/85 border border-amber-400/30 rounded-lg px-2 py-0.5 text-[8px] font-mono text-amber-300 font-bold">
               {activeAttachments.map((att) => (
                 <span key={att}>{ATTACHMENT_CATALOG[att]?.shortName || att}</span>
               ))}
             </div>
           )}
-          <div className="bg-neutral-950/80 backdrop-blur-md border border-white/10 rounded-xl sm:rounded-2xl px-2.5 py-1 sm:px-4 sm:py-2 text-right shadow-2xl flex flex-col items-end min-w-[84px] sm:min-w-[105px]">
-            <span className="text-[9px] sm:text-[10px] text-amber-400 font-mono font-bold uppercase tracking-wider truncate max-w-[88px] sm:max-w-[115px]">
+          <div
+            className={`bg-neutral-950/80 backdrop-blur-md border border-white/10 text-right shadow-2xl flex flex-col items-end ${
+              compact ? 'rounded-xl px-2 py-0.5 min-w-[70px]' : 'rounded-xl sm:rounded-2xl px-2.5 py-1 sm:px-4 sm:py-2 min-w-[84px] sm:min-w-[105px]'
+            }`}
+          >
+            <span
+              className={`${
+                compact ? 'text-[8px] max-w-[72px]' : 'text-[9px] sm:text-[10px] max-w-[88px] sm:max-w-[115px]'
+              } text-amber-400 font-mono font-bold uppercase tracking-wider truncate`}
+            >
               {currentWep.name}
             </span>
             {isMelee ? (
               <div className="flex items-baseline gap-1 font-mono">
-                <span className="text-sm sm:text-xl font-black text-orange-400 tracking-wide">
+                <span className={`${compact ? 'text-xs' : 'text-sm sm:text-xl'} font-black text-orange-400 tracking-wide`}>
                   MELEE
                 </span>
                 <span className="text-[10px] text-neutral-400 font-semibold uppercase">∞</span>
               </div>
             ) : playerState?.isReloading ? (
-              <div className="flex items-center gap-1.5 font-mono py-0.5">
-                <RotateCcw className={`w-3.5 h-3.5 text-amber-400 ${reducedMotion ? '' : 'animate-spin'}`} />
-                <span className={`text-xs sm:text-sm font-black text-amber-400 tracking-wider ${reducedMotion ? '' : 'animate-pulse'}`}>
-                  RELOADING
+              <div className="flex items-center gap-1 font-mono py-0.5">
+                <RotateCcw className={`w-3 h-3 text-amber-400 ${reducedMotion ? '' : 'animate-spin'}`} />
+                <span className={`text-[10px] sm:text-sm font-black text-amber-400 tracking-wider ${reducedMotion ? '' : 'animate-pulse'}`}>
+                  RELOAD
                 </span>
               </div>
             ) : (
               <div className="flex items-baseline gap-1 font-mono">
-                <span className="text-lg sm:text-2xl font-black text-white tabular-nums tracking-tight">
+                <span className={`${compact ? 'text-base' : 'text-lg sm:text-2xl'} font-black text-white tabular-nums tracking-tight`}>
                   {playerState?.ammo ?? currentWep.magazineSize}
                 </span>
-                <span className="text-neutral-600 text-xs">/</span>
-                <span className="text-[11px] sm:text-xs text-neutral-400 font-semibold tabular-nums">
+                <span className="text-neutral-600 text-[10px]">/</span>
+                <span className="text-[10px] sm:text-xs text-neutral-400 font-semibold tabular-nums">
                   {playerState?.reserveAmmo ?? currentWep.reserveAmmo}
                 </span>
               </div>
@@ -1204,15 +1262,17 @@ export const HUD: React.FC<HUDProps> = ({
               type="button"
               onClick={onReload}
               disabled={!!playerState?.isReloading}
-              className={`w-full py-1 sm:py-2 px-2 rounded-xl border font-mono font-bold text-[10px] sm:text-xs flex items-center justify-center gap-1 shadow-lg active:scale-95 transition touch-manipulation ${
+              className={`w-full ${
+                compact ? 'py-0.5 px-1.5 rounded-lg text-[9px]' : 'py-1 sm:py-2 px-2 rounded-xl text-[10px] sm:text-xs'
+              } border font-mono font-bold flex items-center justify-center gap-1 shadow-lg active:scale-95 transition touch-manipulation ${
                 playerState?.isReloading
                   ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
                   : 'bg-neutral-900/80 border-white/10 hover:border-amber-400/60 text-neutral-200'
               }`}
               title="Reload Magazine"
             >
-              <RotateCcw className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${playerState?.isReloading ? 'animate-spin' : ''}`} />
-              <span>{playerState?.isReloading ? 'RELOADING...' : 'RELOAD'}</span>
+              <RotateCcw className={`w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 ${playerState?.isReloading ? 'animate-spin' : ''}`} />
+              <span>{playerState?.isReloading ? 'WAIT' : 'RELOAD'}</span>
             </button>
           )}
         </div>
@@ -1242,14 +1302,16 @@ export const HUD: React.FC<HUDProps> = ({
             onClick={() => {
               onAim(!effectiveAiming);
             }}
-            className={`w-11 h-11 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl border flex items-center justify-center shadow-2xl transition active:scale-95 touch-none ${
+            className={`${
+              compact ? 'w-10 h-10 rounded-xl' : 'w-11 h-11 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl'
+            } border flex items-center justify-center shadow-2xl transition active:scale-95 touch-none ${
               effectiveAiming
                 ? 'bg-amber-500 border-amber-300 text-black shadow-[0_0_16px_rgba(245,158,11,0.5)]'
                 : 'bg-neutral-950/80 backdrop-blur-md border-white/15 text-white hover:border-neutral-400'
             }`}
             title="ADS Aim / Scope [Right-Click or Tap]"
           >
-            <Crosshair className="w-5 h-5 sm:w-6 sm:h-6" />
+            <Crosshair className={`${compact ? 'w-4 h-4' : 'w-5 h-5 sm:w-6 sm:h-6'}`} />
           </button>
         )}
 
@@ -1259,12 +1321,14 @@ export const HUD: React.FC<HUDProps> = ({
 
       {/* RADIO CHAT OVERLAY WITH EXPLICIT EXIT, PER-SENDER MUTE & QUICK CHIPS */}
       <div
-        className="absolute bottom-[114px] sm:bottom-36 left-3 sm:left-5 flex flex-col gap-1 pointer-events-auto max-w-sm z-30 origin-bottom-left"
+        className={`absolute ${
+          compact ? 'bottom-[104px] left-2' : 'bottom-[114px] sm:bottom-36 left-3 sm:left-5'
+        } flex flex-col gap-1 pointer-events-auto max-w-sm z-30 origin-bottom-left`}
         style={getClusterStyle('radio')}
         onTouchStart={(e) => e.stopPropagation()}
       >
         {chatOpen ? (
-          <div className={`bg-neutral-950/95 backdrop-blur-md border rounded-3xl p-3.5 shadow-2xl flex flex-col gap-2 w-80 animate-fade-in ${highContrast ? 'border-white/75 border-2' : 'border-white/15'}`}>
+          <div className={`bg-neutral-950/95 backdrop-blur-md border rounded-2xl p-3 shadow-2xl flex flex-col gap-2 ${compact ? 'w-72 max-h-[210px]' : 'w-80'} animate-fade-in ${highContrast ? 'border-white/75 border-2' : 'border-white/15'}`}>
             {/* Header with Close [X] Button */}
             <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
               <div className="flex items-center gap-1.5 text-amber-400 font-mono text-[10px] font-bold uppercase tracking-wider">

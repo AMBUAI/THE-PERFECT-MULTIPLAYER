@@ -162,7 +162,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     selectedMapId: MapId,
     onSelect: (mId: MapId) => void
   ) => (
-    <div className="grid grid-cols-5 gap-3 flex-1 min-h-0">
+    <div className="grid grid-cols-5 gap-2.5 flex-1 min-h-0">
       {ALL_MAP_IDS.map((mId) => {
         const meta = MAPS_CATALOG[mId];
         const isSelected = selectedMapId === mId;
@@ -174,20 +174,20 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               soundEngine.playUIClick();
               onSelect(mId);
             }}
-            className={`relative text-left p-2.5 rounded-2xl border transition flex flex-col justify-between touch-manipulation active:scale-[0.98] ${
+            className={`relative text-left p-2 rounded-2xl border transition flex flex-col justify-between touch-manipulation active:scale-[0.98] ${
               isSelected
                 ? 'bg-amber-500/15 border-amber-400 shadow-[0_0_20px_rgba(245,158,11,0.25)]'
                 : 'bg-neutral-900/75 border-white/10 hover:border-white/30'
             }`}
           >
-            <div className="w-full">
-              <MapPreviewThumbnail mapId={mId} isSelected={isSelected} isLeading={false} />
-              <div className="text-xs font-black text-white truncate mt-1">{meta.name}</div>
-              <div className="text-[10px] text-neutral-400 line-clamp-2 mt-0.5 leading-snug">
+            <div className="w-full min-w-0">
+              <MapPreviewThumbnail mapId={mId} isSelected={isSelected} isLeading={false} compact />
+              <div className="text-xs font-black text-white truncate">{meta.name}</div>
+              <div className="text-[10px] text-neutral-400 line-clamp-1 mt-0.5 leading-tight">
                 {meta.description}
               </div>
             </div>
-            <div className="mt-1.5 flex items-center justify-between text-[10px] font-mono">
+            <div className="mt-1 flex items-center justify-between text-[10px] font-mono">
               <span className="text-neutral-500 uppercase">{meta.size}</span>
               {isSelected ? (
                 <span className="text-amber-400 font-black flex items-center gap-1">
@@ -204,260 +204,264 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   );
 
   return (
-    <LandscapeFitContainer minWidth={1120} minHeight={650} className="bg-neutral-950">
+    <LandscapeFitContainer minWidth={1000} minHeight={520} className="bg-neutral-950">
       <div className="relative w-full h-full flex flex-col bg-neutral-950 text-white overflow-hidden select-none font-sans">
         {/* Background Subtle Atmosphere */}
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(245,158,11,0.09),rgba(255,255,255,0))] pointer-events-none" />
         <div className="absolute inset-0 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:32px_32px] opacity-[0.03] pointer-events-none" />
 
         {/* AUTO-SCALED HEADER BAR */}
-        <header className="relative z-10 flex items-center justify-between gap-4 px-7 py-3 border-b border-white/10 bg-neutral-950/90 backdrop-blur-md shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            {step !== 'home' ? (
-              <button
-                type="button"
-                onClick={handleHeaderBack}
-                className="min-h-[42px] flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 hover:border-amber-400/50 text-xs font-bold text-white transition active:scale-95 touch-manipulation whitespace-nowrap shrink-0"
-              >
-                <ArrowLeft className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>Back</span>
-              </button>
-            ) : (
-              <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-center text-amber-400 shrink-0">
-                <Crosshair className="w-5 h-5" />
-              </div>
-            )}
+        <header className="relative z-10 border-b border-white/10 bg-neutral-950/90 backdrop-blur-md shrink-0">
+          <div className="w-full max-w-6xl mx-auto flex items-center justify-between gap-4 px-6 py-2.5">
+            <div className="flex items-center gap-3 min-w-0">
+              {step !== 'home' ? (
+                <button
+                  type="button"
+                  onClick={handleHeaderBack}
+                  className="min-h-[40px] flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 hover:border-amber-400/50 text-xs font-bold text-white transition active:scale-95 touch-manipulation whitespace-nowrap shrink-0"
+                >
+                  <ArrowLeft className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>Back</span>
+                </button>
+              ) : (
+                <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-center text-amber-400 shrink-0">
+                  <Crosshair className="w-4.5 h-4.5" />
+                </div>
+              )}
 
-            <div className="min-w-0">
-              <h1 className="text-lg font-black tracking-wide uppercase truncate">
-                {step === 'home' && 'The Perfect Multiplayer'}
-                {step === 'host_setup' && 'Host Custom Room · Match Parameters'}
-                {step === 'host_map' && 'Host Custom Room · Vote Your Sector'}
-                {step === 'join_code' && 'Join Private Room · Enter Access Code'}
-                {step === 'join_map' && 'Join Private Room · Vote Your Sector'}
-                {step === 'practice_map' && 'Offline Practice · Select Battleground'}
-              </h1>
-              <div className="flex items-center gap-2 text-xs text-neutral-400 font-mono">
-                <span>Tactical 3D FPS</span>
-                <span aria-hidden="true" className="text-neutral-600">·</span>
-                <span className={isConnected ? 'text-emerald-400 font-semibold' : 'text-red-400 font-semibold'}>
-                  {isConnected ? `Server ${ping}ms` : 'Offline'}
-                </span>
+              <div className="min-w-0">
+                <h1 className="text-base font-black tracking-wide uppercase truncate leading-tight">
+                  {step === 'home' && 'The Perfect Multiplayer'}
+                  {step === 'host_setup' && 'Host Custom Room · Match Parameters'}
+                  {step === 'host_map' && 'Host Custom Room · Vote Your Sector'}
+                  {step === 'join_code' && 'Join Private Room · Enter Access Code'}
+                  {step === 'join_map' && 'Join Private Room · Vote Your Sector'}
+                  {step === 'practice_map' && 'Offline Practice · Select Battleground'}
+                </h1>
+                <div className="flex items-center gap-2 text-[11px] text-neutral-400 font-mono leading-tight mt-0.5">
+                  <span>Tactical 3D FPS</span>
+                  <span aria-hidden="true" className="text-neutral-600">·</span>
+                  <span className={isConnected ? 'text-emerald-400 font-semibold' : 'text-red-400 font-semibold'}>
+                    {isConnected ? `Server ${ping}ms` : 'Offline'}
+                  </span>
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* Right Controls: PWA Install, Profile & Settings */}
-          <div className="flex items-center gap-3 shrink-0">
-            <PWAInstallButton />
+            {/* Right Controls: PWA Install, Profile & Settings */}
+            <div className="flex items-center gap-2.5 shrink-0">
+              <PWAInstallButton />
 
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.playUIClick();
-                onOpenProfile();
-              }}
-              className="min-h-[42px] flex items-center gap-2 px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 hover:border-amber-400/50 transition text-xs font-bold text-white active:scale-95 touch-manipulation whitespace-nowrap shrink-0"
-            >
-              <User className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>Profile</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playUIClick();
+                  onOpenProfile();
+                }}
+                className="min-h-[40px] flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 hover:border-amber-400/50 transition text-xs font-bold text-white active:scale-95 touch-manipulation whitespace-nowrap shrink-0"
+              >
+                <User className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>Profile</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.playUIClick();
-                onOpenSettings();
-              }}
-              className="min-h-[42px] flex items-center gap-2 px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 hover:border-amber-400/50 transition text-xs font-bold text-white active:scale-95 touch-manipulation whitespace-nowrap shrink-0"
-            >
-              <Settings className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>Settings</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playUIClick();
+                  onOpenSettings();
+                }}
+                className="min-h-[40px] flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 hover:border-amber-400/50 transition text-xs font-bold text-white active:scale-95 touch-manipulation whitespace-nowrap shrink-0"
+              >
+                <Settings className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>Settings</span>
+              </button>
+            </div>
           </div>
         </header>
 
         {/* ZERO-SCROLL MAIN STAGE */}
-        <main className="relative z-10 flex-1 min-h-0 px-7 py-4 overflow-hidden flex flex-col justify-between gap-4">
+        <main className="relative z-10 flex-1 min-h-0 w-full max-w-6xl mx-auto px-6 py-2.5 overflow-hidden flex flex-col justify-between gap-2.5">
           {step === 'home' && (
             <>
-              <div className="grid grid-cols-12 gap-5 flex-1 min-h-0 items-stretch">
-                {/* Hero Combat Deployment Card (8 cols) */}
-                <div className="col-span-8 rounded-3xl bg-neutral-900/85 border border-white/10 p-6 shadow-2xl backdrop-blur-xl flex flex-col justify-between gap-4">
-                  <div className="flex flex-col gap-2">
-                    <div className="flex items-center gap-2 text-xs font-mono text-neutral-400">
-                      <span className="text-amber-400 font-bold tracking-wider uppercase">Combat Deployment</span>
-                      <span aria-hidden="true" className="text-neutral-600">·</span>
-                      <span>15-Player Free-For-All</span>
-                      <span aria-hidden="true" className="text-neutral-600">·</span>
-                      <span>0ms Instant Respawn</span>
+              <div className="flex-1 min-h-0 flex flex-col justify-center gap-3.5">
+                <div className="grid grid-cols-12 gap-4 items-stretch">
+                  {/* Hero Combat Deployment Card (8 cols) */}
+                  <div className="col-span-8 rounded-3xl bg-neutral-900/85 border border-white/10 p-5 shadow-2xl backdrop-blur-xl flex flex-col justify-between gap-4">
+                    <div className="flex flex-col gap-1.5">
+                      <div className="flex items-center gap-2 text-[11px] font-mono text-neutral-400">
+                        <span className="text-amber-400 font-bold tracking-wider uppercase">Combat Deployment</span>
+                        <span aria-hidden="true" className="text-neutral-600">·</span>
+                        <span>15-Player Free-For-All</span>
+                        <span aria-hidden="true" className="text-neutral-600">·</span>
+                        <span>0ms Instant Respawn</span>
+                      </div>
+
+                      <h2 className="text-2xl font-black uppercase tracking-tight text-white leading-none mt-0.5">
+                        Free-For-All Deathmatch
+                      </h2>
+                      <p className="text-xs text-neutral-300 leading-relaxed max-w-2xl">
+                        Deploy across 10 tactical 3D battlegrounds with fortified Vault-07 bunkers, destructible cover, and 80 randomized armaments.
+                      </p>
                     </div>
 
-                    <h2 className="text-3xl font-black uppercase tracking-tight text-white">
-                      Free-For-All Deathmatch
-                    </h2>
-                    <p className="text-sm text-neutral-300 leading-relaxed max-w-2xl">
-                      Deploy across 10 tactical 3D battlegrounds with fortified Vault-07 bunkers, destructible cover, and 80 randomized armaments.
-                    </p>
-                  </div>
+                    {/* Primary & Secondary Play CTAs */}
+                    <div className="flex flex-col gap-2.5">
+                      <div className="grid grid-cols-2 gap-3">
+                        <button
+                          type="button"
+                          disabled={isJoining}
+                          onClick={() => {
+                            soundEngine.playUIClick();
+                            onQuickMatch();
+                          }}
+                          className="min-h-[50px] px-5 py-3 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:from-amber-400 hover:to-amber-300 disabled:opacity-60 disabled:cursor-wait text-black font-black text-sm tracking-wide uppercase transition shadow-[0_0_24px_rgba(245,158,11,0.3)] flex items-center justify-center gap-2.5 active:scale-[0.98] touch-manipulation whitespace-nowrap"
+                        >
+                          <Play className="w-4 h-4 fill-black shrink-0" />
+                          <span>{isJoining ? 'Deploying...' : 'Instant Quick Match'}</span>
+                        </button>
 
-                  {/* Primary & Secondary Play CTAs */}
-                  <div className="flex flex-col gap-3">
-                    <div className="grid grid-cols-2 gap-3.5">
-                      <button
-                        type="button"
-                        disabled={isJoining}
-                        onClick={() => {
-                          soundEngine.playUIClick();
-                          onQuickMatch();
-                        }}
-                        className="min-h-[58px] px-6 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:from-amber-400 hover:to-amber-300 disabled:opacity-60 disabled:cursor-wait text-black font-black text-base tracking-wide uppercase transition shadow-[0_0_28px_rgba(245,158,11,0.3)] flex items-center justify-center gap-3 active:scale-[0.98] touch-manipulation whitespace-nowrap"
-                      >
-                        <Play className="w-5 h-5 fill-black shrink-0" />
-                        <span>{isJoining ? 'Deploying...' : 'Instant Quick Match'}</span>
-                      </button>
+                        <button
+                          type="button"
+                          disabled={isJoining}
+                          onClick={() => {
+                            soundEngine.playUIClick();
+                            setStep('host_setup');
+                          }}
+                          className="min-h-[50px] px-5 py-3 rounded-2xl bg-white/[0.06] hover:bg-white/[0.11] disabled:opacity-60 border border-white/15 hover:border-amber-400/50 text-white font-bold text-sm tracking-wide transition flex items-center justify-center gap-2.5 active:scale-[0.98] touch-manipulation whitespace-nowrap"
+                        >
+                          <PlusCircle className="w-4 h-4 text-amber-400 shrink-0" />
+                          <span>Host Custom Room</span>
+                        </button>
+                      </div>
 
-                      <button
-                        type="button"
-                        disabled={isJoining}
-                        onClick={() => {
-                          soundEngine.playUIClick();
-                          setStep('host_setup');
-                        }}
-                        className="min-h-[58px] px-6 py-3.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.11] disabled:opacity-60 border border-white/15 hover:border-amber-400/50 text-white font-bold text-base tracking-wide transition flex items-center justify-center gap-2.5 active:scale-[0.98] touch-manipulation whitespace-nowrap"
-                      >
-                        <PlusCircle className="w-5 h-5 text-amber-400 shrink-0" />
-                        <span>Host Custom Room</span>
-                      </button>
-                    </div>
+                      <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-white/10">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playUIClick();
+                            setJoinError(null);
+                            setStep('join_code');
+                          }}
+                          className="min-h-[46px] px-4 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 hover:border-amber-400/40 text-neutral-100 text-xs font-semibold transition flex items-center justify-center gap-2 touch-manipulation whitespace-nowrap active:scale-[0.98]"
+                        >
+                          <LogIn className="w-4 h-4 text-amber-400 shrink-0" />
+                          <span>Join Private Room</span>
+                        </button>
 
-                    <div className="grid grid-cols-2 gap-3.5 pt-3 border-t border-white/10">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          soundEngine.playUIClick();
-                          setJoinError(null);
-                          setStep('join_code');
-                        }}
-                        className="min-h-[50px] px-5 py-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 hover:border-amber-400/40 text-neutral-100 text-sm font-semibold transition flex items-center justify-center gap-2.5 touch-manipulation whitespace-nowrap active:scale-[0.98]"
-                      >
-                        <LogIn className="w-4 h-4 text-amber-400 shrink-0" />
-                        <span>Join Private Room</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          soundEngine.playUIClick();
-                          void preloadMatchAssets();
-                          setStep('practice_map');
-                        }}
-                        className="min-h-[50px] px-5 py-3 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/35 hover:border-emerald-400/60 text-emerald-300 text-sm font-semibold transition flex items-center justify-center gap-2.5 touch-manipulation whitespace-nowrap active:scale-[0.98]"
-                      >
-                        <Target className="w-4 h-4 shrink-0" />
-                        <span>Offline Practice Range</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Right Column: Operator & Customization Hub (4 cols, zero 3D model) */}
-                <div className="col-span-4 rounded-3xl bg-neutral-900/85 border border-white/10 p-5 shadow-2xl backdrop-blur-xl flex flex-col justify-between gap-3">
-                  <div className="flex items-center gap-3 pb-3 border-b border-white/10">
-                    <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
-                      <Shield className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-base font-black text-white truncate">{profile.nickname}</div>
-                      <div className="flex items-center gap-2 text-xs text-neutral-400 mt-0.5">
-                        <span
-                          className="w-3 h-3 rounded-sm border border-white/30 shrink-0 inline-block"
-                          style={{ backgroundColor: activeCamo.swatch }}
-                        />
-                        <span className="truncate">{activeCamo.label}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playUIClick();
+                            void preloadMatchAssets();
+                            setStep('practice_map');
+                          }}
+                          className="min-h-[46px] px-4 py-2.5 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/35 hover:border-emerald-400/60 text-emerald-300 text-xs font-semibold transition flex items-center justify-center gap-2 touch-manipulation whitespace-nowrap active:scale-[0.98]"
+                        >
+                          <Target className="w-4 h-4 shrink-0" />
+                          <span>Offline Practice Range</span>
+                        </button>
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex flex-col gap-2.5 flex-1 justify-center">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        soundEngine.playUIClick();
-                        onOpenOutfit();
-                      }}
-                      className="min-h-[54px] w-full px-4 py-3 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-200 font-bold text-sm transition flex items-center justify-between gap-3 active:scale-[0.98] touch-manipulation"
-                    >
-                      <span className="flex items-center gap-3 min-w-0">
-                        <Shirt className="w-5 h-5 text-amber-400 shrink-0" />
-                        <span className="truncate">Outfit for the Battle</span>
-                      </span>
-                      <ChevronRight className="w-5 h-5 text-amber-400 shrink-0" />
-                    </button>
+                  {/* Right Column: Operator & Customization Hub (4 cols, zero 3D model, zero wasted space) */}
+                  <div className="col-span-4 rounded-3xl bg-neutral-900/85 border border-white/10 p-4 shadow-2xl backdrop-blur-xl flex flex-col justify-between gap-3">
+                    <div className="flex items-center gap-3 pb-2.5 border-b border-white/10">
+                      <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+                        <Shield className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-black text-white truncate">{profile.nickname}</div>
+                        <div className="flex items-center gap-2 text-[11px] text-neutral-400 mt-0.5">
+                          <span
+                            className="w-3 h-3 rounded-sm border border-white/30 shrink-0 inline-block"
+                            style={{ backgroundColor: activeCamo.swatch }}
+                          />
+                          <span className="truncate">{activeCamo.label}</span>
+                        </div>
+                      </div>
+                    </div>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        soundEngine.playUIClick();
-                        onOpenProfile();
-                      }}
-                      className="min-h-[52px] w-full px-4 py-3 rounded-2xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 hover:border-sky-400/40 text-left flex items-center justify-between gap-3 transition active:scale-[0.98] touch-manipulation"
-                    >
-                      <span className="flex items-center gap-3 min-w-0">
-                        <Users className="w-5 h-5 text-sky-400 shrink-0" />
-                        <span className="min-w-0">
-                          <span className="block text-sm font-bold text-white leading-tight">Profile</span>
-                          <span className="block text-xs text-neutral-400 truncate">Outfit &amp; Friend List</span>
+                    <div className="flex flex-col gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playUIClick();
+                          onOpenOutfit();
+                        }}
+                        className="min-h-[46px] w-full px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-200 font-bold text-xs transition flex items-center justify-between gap-2.5 active:scale-[0.98] touch-manipulation"
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Shirt className="w-4 h-4 text-amber-400 shrink-0" />
+                          <span className="truncate">Outfit for the Battle</span>
                         </span>
-                      </span>
-                      <ChevronRight className="w-5 h-5 text-neutral-500 shrink-0" />
-                    </button>
+                        <ChevronRight className="w-4 h-4 text-amber-400 shrink-0" />
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        soundEngine.playUIClick();
-                        onOpenSettings();
-                      }}
-                      className="min-h-[52px] w-full px-4 py-3 rounded-2xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 hover:border-amber-400/40 text-left flex items-center justify-between gap-3 transition active:scale-[0.98] touch-manipulation"
-                    >
-                      <span className="flex items-center gap-3 min-w-0">
-                        <Settings className="w-5 h-5 text-neutral-300 shrink-0" />
-                        <span className="min-w-0">
-                          <span className="block text-sm font-bold text-white leading-tight">Settings</span>
-                          <span className="block text-xs text-neutral-400 truncate">Controls &amp; Field Manual</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playUIClick();
+                          onOpenProfile();
+                        }}
+                        className="min-h-[46px] w-full px-3.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 hover:border-sky-400/40 text-left flex items-center justify-between gap-2.5 transition active:scale-[0.98] touch-manipulation"
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Users className="w-4 h-4 text-sky-400 shrink-0" />
+                          <span className="min-w-0">
+                            <span className="block text-xs font-bold text-white leading-tight">Profile</span>
+                            <span className="block text-[10px] text-neutral-400 truncate">Outfit &amp; Friend List</span>
+                          </span>
                         </span>
-                      </span>
-                      <ChevronRight className="w-5 h-5 text-neutral-500 shrink-0" />
-                    </button>
+                        <ChevronRight className="w-4 h-4 text-neutral-500 shrink-0" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playUIClick();
+                          onOpenSettings();
+                        }}
+                        className="min-h-[46px] w-full px-3.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 hover:border-amber-400/40 text-left flex items-center justify-between gap-2.5 transition active:scale-[0.98] touch-manipulation"
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Settings className="w-4 h-4 text-neutral-300 shrink-0" />
+                          <span className="min-w-0">
+                            <span className="block text-xs font-bold text-white leading-tight">Settings</span>
+                            <span className="block text-[10px] text-neutral-400 truncate">Controls &amp; Field Manual</span>
+                          </span>
+                        </span>
+                        <ChevronRight className="w-4 h-4 text-neutral-500 shrink-0" />
+                      </button>
+                    </div>
                   </div>
+                </div>
+
+                {/* Career Combat Stats Row */}
+                <div className="grid grid-cols-4 gap-3.5 shrink-0">
+                  {[
+                    { label: 'K/D Ratio', val: kdRatio.toFixed(2), color: 'text-amber-400' },
+                    { label: 'Total Kills', val: profile.stats.totalKills, color: 'text-emerald-400' },
+                    { label: 'Headshots', val: profile.stats.headshots, color: 'text-yellow-300' },
+                    { label: 'Matches', val: profile.stats.matchesPlayed, color: 'text-white' },
+                  ].map((stat, i) => (
+                    <div
+                      key={i}
+                      className="bg-neutral-900/65 border border-white/10 rounded-2xl py-2.5 px-3 flex flex-col items-center justify-center text-center shadow-lg"
+                    >
+                      <span className="text-[10px] font-mono uppercase text-neutral-400 tracking-wider">
+                        {stat.label}
+                      </span>
+                      <span className={`text-xl font-black font-mono tabular-nums leading-tight mt-0.5 ${stat.color}`}>
+                        {stat.val}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               </div>
 
-              {/* Career Combat Stats Row */}
-              <div className="grid grid-cols-4 gap-4 shrink-0">
-                {[
-                  { label: 'K/D Ratio', val: kdRatio.toFixed(2), color: 'text-amber-400' },
-                  { label: 'Total Kills', val: profile.stats.totalKills, color: 'text-emerald-400' },
-                  { label: 'Headshots', val: profile.stats.headshots, color: 'text-yellow-300' },
-                  { label: 'Matches', val: profile.stats.matchesPlayed, color: 'text-white' },
-                ].map((stat, i) => (
-                  <div
-                    key={i}
-                    className="bg-neutral-900/65 border border-white/10 rounded-2xl py-3 px-4 flex flex-col items-center justify-center text-center shadow-lg"
-                  >
-                    <span className="text-[11px] font-mono uppercase text-neutral-400 tracking-wider mb-0.5">
-                      {stat.label}
-                    </span>
-                    <span className={`text-2xl font-black font-mono tabular-nums ${stat.color}`}>
-                      {stat.val}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
               {/* Clean Quiet Footer Text Only (ZERO BUTTONS IN DOWN BAR) */}
-              <footer className="flex items-center justify-between gap-3 border-t border-white/10 pt-2.5 text-xs font-mono text-neutral-500 shrink-0">
+              <footer className="flex items-center justify-between gap-3 border-t border-white/10 pt-2 text-[11px] font-mono text-neutral-500 shrink-0">
                 <span>Thumbstick or WASD Move · Touch or Mouse Aim · Hold ADS Scope · Vault-07 Interact</span>
                 <span>Standard Issue: M4A1 5.56 · G17 9mm</span>
               </footer>
@@ -466,174 +470,176 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
           {/* HOST FLOW STEP 1: DURATION SCROLL BAR + BOT COUNT */}
           {step === 'host_setup' && (
-            <div className="flex-1 min-h-0 flex flex-col justify-between gap-4">
-              <div className="grid grid-cols-12 gap-5 flex-1 min-h-0 items-stretch">
-                {/* Left: Easy Horizontal Scrollable Match Duration Selector */}
-                <div className="col-span-7 rounded-3xl bg-neutral-900/85 border border-white/10 p-6 shadow-2xl flex flex-col justify-between gap-4">
-                  <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                    <div className="flex items-center gap-2.5">
-                      <Clock className="w-5 h-5 text-amber-400" />
-                      <div>
-                        <h2 className="text-lg font-black uppercase tracking-wide text-white">
-                          Match Duration
-                        </h2>
-                        <p className="text-xs font-mono text-neutral-400">
-                          Swipe or scroll horizontally to pick operation time (1–30 minutes)
-                        </p>
+            <div className="flex-1 min-h-0 flex flex-col justify-between gap-3">
+              <div className="flex-1 min-h-0 flex flex-col justify-center">
+                <div className="grid grid-cols-12 gap-4 items-stretch">
+                  {/* Left: Easy Horizontal Scrollable Match Duration Selector */}
+                  <div className="col-span-7 rounded-3xl bg-neutral-900/85 border border-white/10 p-5 shadow-2xl flex flex-col justify-between gap-3">
+                    <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+                      <div className="flex items-center gap-2.5">
+                        <Clock className="w-5 h-5 text-amber-400 shrink-0" />
+                        <div>
+                          <h2 className="text-base font-black uppercase tracking-wide text-white leading-tight">
+                            Match Duration
+                          </h2>
+                          <p className="text-[11px] font-mono text-neutral-400">
+                            Swipe horizontally to choose operation time (1–30 min)
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                    <div className="flex items-center gap-2 bg-black/60 border border-amber-400/40 rounded-2xl px-3.5 py-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          soundEngine.playUIClick();
-                          setHostDurationMin((m) => Math.max(1, m - 1));
-                        }}
-                        className="w-8 h-8 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] flex items-center justify-center text-white touch-manipulation"
-                        aria-label="Decrease duration"
-                      >
-                        <Minus className="w-4 h-4" />
-                      </button>
-                      <span className="min-w-[68px] text-center font-mono font-black text-xl text-amber-400 tabular-nums">
-                        {hostDurationMin} MIN
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          soundEngine.playUIClick();
-                          setHostDurationMin((m) => Math.min(30, m + 1));
-                        }}
-                        className="w-8 h-8 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] flex items-center justify-center text-white touch-manipulation"
-                        aria-label="Increase duration"
-                      >
-                        <Plus className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Horizontally Scrollable Duration Bar */}
-                  <div className="flex flex-col gap-3">
-                    <span className="text-xs font-mono uppercase tracking-wider text-neutral-400">
-                      Scrollable Time Bar (Tap Any Duration)
-                    </span>
-                    <div className="w-full overflow-x-auto touch-pan-x snap-x flex items-center gap-2.5 pb-2">
-                      {DURATION_OPTIONS_MIN.map((min) => {
-                        const active = hostDurationMin === min;
-                        return (
-                          <button
-                            type="button"
-                            key={min}
-                            onClick={() => {
-                              soundEngine.playUIClick();
-                              setHostDurationMin(min);
-                            }}
-                            className={`snap-start shrink-0 min-w-[82px] min-h-[56px] px-4 py-2.5 rounded-2xl font-mono font-black text-sm border transition active:scale-95 touch-manipulation ${
-                              active
-                                ? 'bg-amber-500 text-black border-amber-300 shadow-[0_0_20px_rgba(245,158,11,0.35)]'
-                                : 'bg-black/50 border-white/10 text-neutral-200 hover:border-amber-400/50'
-                            }`}
-                          >
-                            {min} MIN
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div className="pt-2">
-                      <input
-                        type="range"
-                        min={1}
-                        max={30}
-                        value={hostDurationMin}
-                        onChange={(e) => setHostDurationMin(Math.max(1, Math.min(30, Number(e.target.value) || 5)))}
-                        className="w-full accent-amber-500 cursor-pointer h-2.5"
-                      />
-                      <div className="flex justify-between text-[11px] font-mono text-neutral-500 mt-1">
-                        <span>1 MIN (Blitz)</span>
-                        <span>5 MIN (Standard)</span>
-                        <span>15 MIN (Extended)</span>
-                        <span>30 MIN (Endurance)</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="text-xs font-mono text-neutral-400 bg-black/40 border border-white/5 rounded-2xl p-3">
-                    Matches automatically conclude and display final scoreboard rankings the moment the timer reaches 00:00.
-                  </div>
-                </div>
-
-                {/* Right: Number of Bots Selector */}
-                <div className="col-span-5 rounded-3xl bg-neutral-900/85 border border-white/10 p-6 shadow-2xl flex flex-col justify-between gap-4">
-                  <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                    <div className="flex items-center gap-2.5">
-                      <Bot className="w-5 h-5 text-sky-400" />
-                      <div>
-                        <h2 className="text-lg font-black uppercase tracking-wide text-white">
-                          AI Opponents
-                        </h2>
-                        <p className="text-xs font-mono text-neutral-400">
-                          Named bots visible to all players in lobby
-                        </p>
-                      </div>
-                    </div>
-                    <span className="px-3.5 py-2 rounded-2xl bg-sky-500/15 border border-sky-400/40 font-mono font-black text-xl text-sky-300 tabular-nums">
-                      {hostBotCount} BOTS
-                    </span>
-                  </div>
-
-                  <div className="flex flex-col gap-3">
-                    <div className="grid grid-cols-4 gap-2">
-                      {BOT_PRESETS.map((count) => (
+                      <div className="flex items-center gap-1.5 bg-black/60 border border-amber-400/40 rounded-xl px-2.5 py-1.5">
                         <button
                           type="button"
-                          key={count}
                           onClick={() => {
                             soundEngine.playUIClick();
-                            setHostBotCount(count);
+                            setHostDurationMin((m) => Math.max(1, m - 1));
                           }}
-                          className={`min-h-[46px] rounded-xl font-mono font-bold text-sm border transition active:scale-95 touch-manipulation ${
-                            hostBotCount === count
-                              ? 'bg-sky-500 text-black border-sky-300 shadow-[0_0_16px_rgba(56,189,248,0.3)]'
-                              : 'bg-black/50 border-white/10 text-neutral-300 hover:border-white/30'
-                          }`}
+                          className="w-7 h-7 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] flex items-center justify-center text-white touch-manipulation"
+                          aria-label="Decrease duration"
                         >
-                          {count}
+                          <Minus className="w-3.5 h-3.5" />
                         </button>
-                      ))}
+                        <span className="min-w-[60px] text-center font-mono font-black text-base text-amber-400 tabular-nums">
+                          {hostDurationMin} MIN
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playUIClick();
+                            setHostDurationMin((m) => Math.min(30, m + 1));
+                          }}
+                          className="w-7 h-7 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] flex items-center justify-center text-white touch-manipulation"
+                          aria-label="Increase duration"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="pt-1">
-                      <input
-                        type="range"
-                        min={0}
-                        max={14}
-                        value={hostBotCount}
-                        onChange={(e) => setHostBotCount(Math.max(0, Math.min(14, Number(e.target.value) || 0)))}
-                        className="w-full accent-sky-400 cursor-pointer h-2.5"
-                      />
-                      <div className="flex justify-between text-[11px] font-mono text-neutral-500 mt-1">
-                        <span>0 (Humans Only)</span>
-                        <span>7</span>
-                        <span>14 (Max AI Squad)</span>
+                    {/* Horizontally Scrollable Duration Bar */}
+                    <div className="flex flex-col gap-2">
+                      <span className="text-[11px] font-mono uppercase tracking-wider text-neutral-400">
+                        Scrollable Time Bar (Tap Any Duration)
+                      </span>
+                      <div className="w-full overflow-x-auto touch-pan-x snap-x flex items-center gap-2 pb-1">
+                        {DURATION_OPTIONS_MIN.map((min) => {
+                          const active = hostDurationMin === min;
+                          return (
+                            <button
+                              type="button"
+                              key={min}
+                              onClick={() => {
+                                soundEngine.playUIClick();
+                                setHostDurationMin(min);
+                              }}
+                              className={`snap-start shrink-0 min-w-[74px] min-h-[46px] px-3 py-2 rounded-xl font-mono font-black text-xs border transition active:scale-95 touch-manipulation ${
+                                active
+                                  ? 'bg-amber-500 text-black border-amber-300 shadow-[0_0_16px_rgba(245,158,11,0.35)]'
+                                  : 'bg-black/50 border-white/10 text-neutral-200 hover:border-amber-400/50'
+                              }`}
+                            >
+                              {min} MIN
+                            </button>
+                          );
+                        })}
                       </div>
+
+                      <div className="pt-1">
+                        <input
+                          type="range"
+                          min={1}
+                          max={30}
+                          value={hostDurationMin}
+                          onChange={(e) => setHostDurationMin(Math.max(1, Math.min(30, Number(e.target.value) || 5)))}
+                          className="w-full accent-amber-500 cursor-pointer h-2.5"
+                        />
+                        <div className="flex justify-between text-[10px] font-mono text-neutral-500 mt-1">
+                          <span>1 MIN (Blitz)</span>
+                          <span>5 MIN (Standard)</span>
+                          <span>15 MIN (Extended)</span>
+                          <span>30 MIN (Endurance)</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="text-[11px] font-mono text-neutral-400 bg-black/40 border border-white/5 rounded-xl p-2.5">
+                      Matches conclude automatically and show rankings when the timer reaches 00:00.
                     </div>
                   </div>
 
-                  <div className="text-xs font-mono text-neutral-400 bg-black/40 border border-white/5 rounded-2xl p-3">
-                    Total lobby capacity is 15 operators. Joining friends automatically take priority if a room approaches capacity.
+                  {/* Right: Number of Bots Selector */}
+                  <div className="col-span-5 rounded-3xl bg-neutral-900/85 border border-white/10 p-5 shadow-2xl flex flex-col justify-between gap-3">
+                    <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+                      <div className="flex items-center gap-2">
+                        <Bot className="w-5 h-5 text-sky-400 shrink-0" />
+                        <div>
+                          <h2 className="text-base font-black uppercase tracking-wide text-white leading-tight">
+                            AI Opponents
+                          </h2>
+                          <p className="text-[11px] font-mono text-neutral-400">
+                            Named bots visible in lobby
+                          </p>
+                        </div>
+                      </div>
+                      <span className="px-3 py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/40 font-mono font-black text-base text-sky-300 tabular-nums">
+                        {hostBotCount} BOTS
+                      </span>
+                    </div>
+
+                    <div className="flex flex-col gap-2.5">
+                      <div className="grid grid-cols-4 gap-2">
+                        {BOT_PRESETS.map((count) => (
+                          <button
+                            type="button"
+                            key={count}
+                            onClick={() => {
+                              soundEngine.playUIClick();
+                              setHostBotCount(count);
+                            }}
+                            className={`min-h-[42px] rounded-xl font-mono font-bold text-xs border transition active:scale-95 touch-manipulation ${
+                              hostBotCount === count
+                                ? 'bg-sky-500 text-black border-sky-300 shadow-[0_0_16px_rgba(56,189,248,0.3)]'
+                                : 'bg-black/50 border-white/10 text-neutral-300 hover:border-white/30'
+                            }`}
+                          >
+                            {count}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="pt-1">
+                        <input
+                          type="range"
+                          min={0}
+                          max={14}
+                          value={hostBotCount}
+                          onChange={(e) => setHostBotCount(Math.max(0, Math.min(14, Number(e.target.value) || 0)))}
+                          className="w-full accent-sky-400 cursor-pointer h-2.5"
+                        />
+                        <div className="flex justify-between text-[10px] font-mono text-neutral-500 mt-1">
+                          <span>0 (Humans Only)</span>
+                          <span>7</span>
+                          <span>14 (Max AI)</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="text-[11px] font-mono text-neutral-400 bg-black/40 border border-white/5 rounded-xl p-2.5">
+                      Capacity is 15 operators. Joining humans automatically replace excess bots.
+                    </div>
                   </div>
                 </div>
               </div>
 
               {/* Footer CTA */}
-              <div className="flex items-center justify-between border-t border-white/10 pt-3 shrink-0">
+              <div className="flex items-center justify-between border-t border-white/10 pt-2.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
                     soundEngine.playUIClick();
                     setStep('home');
                   }}
-                  className="min-h-[48px] px-5 py-2.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-sm font-bold text-neutral-200 transition active:scale-95 touch-manipulation"
+                  className="min-h-[44px] px-5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-xs font-bold text-neutral-200 transition active:scale-95 touch-manipulation"
                 >
                   Cancel
                 </button>
@@ -644,7 +650,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     void preloadMatchAssets();
                     setStep('host_map');
                   }}
-                  className="min-h-[52px] px-8 py-3 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:from-amber-400 hover:to-amber-300 text-black font-black text-sm uppercase tracking-wider shadow-[0_0_25px_rgba(245,158,11,0.3)] flex items-center gap-2 transition active:scale-95 touch-manipulation"
+                  className="min-h-[46px] px-7 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:from-amber-400 hover:to-amber-300 text-black font-black text-xs uppercase tracking-wider shadow-[0_0_22px_rgba(245,158,11,0.3)] flex items-center gap-2 transition active:scale-95 touch-manipulation"
                 >
                   <MapIcon className="w-4 h-4" />
                   <span>Next: Choose &amp; Vote Map</span>
@@ -656,9 +662,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
           {/* HOST FLOW STEP 2: MAP SELECTION & VOTE */}
           {step === 'host_map' && (
-            <div className="flex-1 min-h-0 flex flex-col justify-between gap-3">
-              <div className="flex items-center justify-between text-xs font-mono text-neutral-300 bg-neutral-900/75 border border-white/10 rounded-2xl px-4 py-2 shrink-0">
-                <div className="flex items-center gap-3">
+            <div className="flex-1 min-h-0 flex flex-col justify-between gap-2">
+              <div className="flex items-center justify-between text-[11px] font-mono text-neutral-300 bg-neutral-900/75 border border-white/10 rounded-xl px-4 py-1.5 shrink-0">
+                <div className="flex items-center gap-2.5">
                   <span className="text-amber-400 font-bold uppercase">HOST VOTE:</span>
                   <span className="text-white font-black uppercase">{MAPS_CATALOG[hostMapVote].name}</span>
                   <span className="text-neutral-500">·</span>
@@ -671,14 +677,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
               {renderMapGrid(hostMapVote, setHostMapVote)}
 
-              <div className="flex items-center justify-between border-t border-white/10 pt-3 shrink-0">
+              <div className="flex items-center justify-between border-t border-white/10 pt-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
                     soundEngine.playUIClick();
                     setStep('host_setup');
                   }}
-                  className="min-h-[48px] px-5 py-2.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-sm font-bold text-neutral-200 transition active:scale-95 touch-manipulation"
+                  className="min-h-[44px] px-5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-xs font-bold text-neutral-200 transition active:scale-95 touch-manipulation"
                 >
                   Back to Parameters
                 </button>
@@ -689,7 +695,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     soundEngine.playUIClick();
                     onHostGame({ durationSeconds: hostDurationMin * 60, botCount: hostBotCount }, hostMapVote);
                   }}
-                  className="min-h-[52px] px-8 py-3 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:from-amber-400 hover:to-amber-300 disabled:opacity-60 text-black font-black text-sm uppercase tracking-wider shadow-[0_0_25px_rgba(245,158,11,0.3)] flex items-center gap-2 transition active:scale-95 touch-manipulation"
+                  className="min-h-[44px] px-7 py-2 rounded-xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:from-amber-400 hover:to-amber-300 disabled:opacity-60 text-black font-black text-xs uppercase tracking-wider shadow-[0_0_22px_rgba(245,158,11,0.3)] flex items-center gap-2 transition active:scale-95 touch-manipulation"
                 >
                   <Check className="w-4 h-4" />
                   <span>{isJoining ? 'Creating Room...' : 'Create Room & Enter Lobby'}</span>
@@ -703,18 +709,18 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             <div className="flex-1 min-h-0 flex items-center justify-center">
               <form
                 onSubmit={handleJoinLookup}
-                className="w-full max-w-lg rounded-3xl bg-neutral-900/90 border border-white/15 p-7 shadow-2xl flex flex-col gap-5"
+                className="w-full max-w-lg rounded-3xl bg-neutral-900/90 border border-white/15 p-6 shadow-2xl flex flex-col gap-4"
               >
-                <div className="flex items-center gap-3 border-b border-white/10 pb-4">
-                  <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center text-amber-400 shrink-0">
+                <div className="flex items-center gap-3 border-b border-white/10 pb-3">
+                  <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center text-amber-400 shrink-0">
                     <LogIn className="w-5 h-5" />
                   </div>
                   <div>
-                    <h2 className="text-xl font-black uppercase tracking-wide text-white">
+                    <h2 className="text-lg font-black uppercase tracking-wide text-white">
                       Enter Room Access Code
                     </h2>
                     <p className="text-xs font-mono text-neutral-400">
-                      Next, choose your own preferred map before joining the squad lobby
+                      Next, pick your preferred map before joining the squad lobby
                     </p>
                   </div>
                 </div>
@@ -730,28 +736,28 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     }}
                     placeholder="ROOM CODE (E.G. X7K2P)"
                     maxLength={6}
-                    className="w-full min-h-[60px] bg-black/75 border border-white/20 rounded-2xl px-4 py-3 text-center font-mono font-black text-2xl text-amber-400 tracking-[0.25em] placeholder:text-neutral-600 placeholder:text-sm placeholder:tracking-wider focus:outline-none focus:border-amber-400"
+                    className="w-full min-h-[54px] bg-black/75 border border-white/20 rounded-2xl px-4 py-2.5 text-center font-mono font-black text-2xl text-amber-400 tracking-[0.25em] placeholder:text-neutral-600 placeholder:text-sm placeholder:tracking-wider focus:outline-none focus:border-amber-400"
                   />
                   {joinError && (
                     <span className="text-xs font-mono text-red-400 text-center">{joinError}</span>
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 pt-2">
+                <div className="grid grid-cols-2 gap-3 pt-1">
                   <button
                     type="button"
                     onClick={() => {
                       soundEngine.playUIClick();
                       setStep('home');
                     }}
-                    className="min-h-[50px] rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-sm font-bold text-neutral-200 transition active:scale-95 touch-manipulation"
+                    className="min-h-[46px] rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-xs font-bold text-neutral-200 transition active:scale-95 touch-manipulation"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={isCheckingRoom || isJoining}
-                    className="min-h-[50px] rounded-2xl bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-black font-black text-sm uppercase tracking-wider flex items-center justify-center gap-2 transition active:scale-95 shadow-lg touch-manipulation"
+                    className="min-h-[46px] rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition active:scale-95 shadow-lg touch-manipulation"
                   >
                     <span>{isCheckingRoom ? 'Checking...' : 'Next: Select Map'}</span>
                     <ChevronRight className="w-4 h-4" />
@@ -763,9 +769,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
           {/* JOIN FLOW STEP 2: GUEST MAP SELECTION + CONFIRM */}
           {step === 'join_map' && (
-            <div className="flex-1 min-h-0 flex flex-col justify-between gap-3">
-              <div className="flex items-center justify-between text-xs font-mono text-neutral-300 bg-neutral-900/75 border border-white/10 rounded-2xl px-4 py-2 shrink-0">
-                <div className="flex items-center gap-3">
+            <div className="flex-1 min-h-0 flex flex-col justify-between gap-2">
+              <div className="flex items-center justify-between text-[11px] font-mono text-neutral-300 bg-neutral-900/75 border border-white/10 rounded-xl px-4 py-1.5 shrink-0">
+                <div className="flex items-center gap-2.5">
                   <span className="text-amber-400 font-black">ROOM {verifiedRoom?.roomCode}</span>
                   <span className="text-neutral-500">·</span>
                   <span className="text-emerald-400 font-bold">
@@ -781,14 +787,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
               {renderMapGrid(guestMapVote, setGuestMapVote)}
 
-              <div className="flex items-center justify-between border-t border-white/10 pt-3 shrink-0">
+              <div className="flex items-center justify-between border-t border-white/10 pt-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
                     soundEngine.playUIClick();
                     setStep('join_code');
                   }}
-                  className="min-h-[48px] px-5 py-2.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-sm font-bold text-neutral-200 transition active:scale-95 touch-manipulation"
+                  className="min-h-[44px] px-5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-xs font-bold text-neutral-200 transition active:scale-95 touch-manipulation"
                 >
                   Change Room Code
                 </button>
@@ -800,7 +806,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     soundEngine.playUIClick();
                     onJoinGame(verifiedRoom.roomCode, guestMapVote);
                   }}
-                  className="min-h-[52px] px-8 py-3 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:from-amber-400 hover:to-amber-300 disabled:opacity-60 text-black font-black text-sm uppercase tracking-wider shadow-[0_0_25px_rgba(245,158,11,0.3)] flex items-center gap-2 transition active:scale-95 touch-manipulation"
+                  className="min-h-[44px] px-7 py-2 rounded-xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:from-amber-400 hover:to-amber-300 disabled:opacity-60 text-black font-black text-xs uppercase tracking-wider shadow-[0_0_22px_rgba(245,158,11,0.3)] flex items-center gap-2 transition active:scale-95 touch-manipulation"
                 >
                   <Check className="w-4 h-4" />
                   <span>{isJoining ? 'Joining Lobby...' : 'Confirm & Join Lobby'}</span>
@@ -811,9 +817,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
           {/* OFFLINE PRACTICE MAP SELECTION */}
           {step === 'practice_map' && (
-            <div className="flex-1 min-h-0 flex flex-col justify-between gap-3">
-              <div className="flex items-center justify-between text-xs font-mono text-neutral-300 bg-neutral-900/75 border border-white/10 rounded-2xl px-4 py-2 shrink-0">
-                <div className="flex items-center gap-3">
+            <div className="flex-1 min-h-0 flex flex-col justify-between gap-2">
+              <div className="flex items-center justify-between text-[11px] font-mono text-neutral-300 bg-neutral-900/75 border border-white/10 rounded-xl px-4 py-1.5 shrink-0">
+                <div className="flex items-center gap-2.5">
                   <span className="text-emerald-400 font-bold uppercase">OFFLINE SOLO PRACTICE:</span>
                   <span className="text-white font-black uppercase">{MAPS_CATALOG[practiceMapId].name}</span>
                   <span className="text-neutral-500">·</span>
@@ -824,14 +830,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
               {renderMapGrid(practiceMapId, setPracticeMapId)}
 
-              <div className="flex items-center justify-between border-t border-white/10 pt-3 shrink-0">
+              <div className="flex items-center justify-between border-t border-white/10 pt-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
                     soundEngine.playUIClick();
                     setStep('home');
                   }}
-                  className="min-h-[48px] px-5 py-2.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-sm font-bold text-neutral-200 transition active:scale-95 touch-manipulation"
+                  className="min-h-[44px] px-5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-xs font-bold text-neutral-200 transition active:scale-95 touch-manipulation"
                 >
                   Back to Dashboard
                 </button>
@@ -841,7 +847,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     soundEngine.playUIClick();
                     onStartPractice(practiceMapId);
                   }}
-                  className="min-h-[52px] px-8 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-black font-black text-sm uppercase tracking-wider shadow-[0_0_25px_rgba(16,185,129,0.3)] flex items-center gap-2 transition active:scale-95 touch-manipulation"
+                  className="min-h-[44px] px-7 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs uppercase tracking-wider shadow-[0_0_22px_rgba(16,185,129,0.3)] flex items-center gap-2 transition active:scale-95 touch-manipulation"
                 >
                   <Play className="w-4 h-4 fill-black" />
                   <span>Confirm &amp; Deploy Solo</span>

@@ -193,24 +193,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-fade-in font-sans"
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-5 animate-fade-in font-sans"
       style={{
-        paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))',
-        paddingRight: 'max(0.75rem, env(safe-area-inset-right, 0px))',
-        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))',
-        paddingLeft: 'max(0.75rem, env(safe-area-inset-left, 0px))',
+        paddingTop: 'max(0.5rem, env(safe-area-inset-top, 0px))',
+        paddingRight: 'max(0.5rem, env(safe-area-inset-right, 0px))',
+        paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom, 0px))',
+        paddingLeft: 'max(0.5rem, env(safe-area-inset-left, 0px))',
       }}
     >
-      <div className="bg-neutral-950/95 border border-white/10 rounded-3xl max-w-4xl w-full max-h-full flex flex-col overflow-hidden shadow-2xl text-white">
+      <div className="bg-neutral-950/95 border border-white/10 rounded-2xl sm:rounded-3xl max-w-4xl w-full max-h-[96dvh] flex flex-col overflow-hidden shadow-2xl text-white">
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-neutral-800 shrink-0">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-2.5 sm:py-3.5 border-b border-neutral-800 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
               <Sliders className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <h2 className="text-base sm:text-lg font-black tracking-wider uppercase truncate">Operational Settings</h2>
-              <p className="text-xs font-mono text-neutral-400 truncate">
+              <p className="text-[11px] sm:text-xs font-mono text-neutral-400 truncate">
                 Performance, Audio, Accessibility &amp; Field Manual
               </p>
             </div>
@@ -222,17 +222,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               onClose();
             }}
             aria-label="Close Settings"
-            className="min-h-[44px] min-w-[44px] rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white transition flex items-center justify-center touch-manipulation shrink-0"
+            className="min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white transition flex items-center justify-center touch-manipulation shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Scrollable Inner Content */}
-        <div className="flex-1 overflow-y-auto touch-pan-y px-5 sm:px-6 py-4 flex flex-col gap-4">
+        <div className="flex-1 overflow-y-auto touch-pan-y px-4 sm:px-6 py-3 sm:py-4 flex flex-col gap-3">
           {/* Dashboard Hub Shortcuts (Profile, Outfit for the Battle, Friend List) */}
           {showDashboardLinks && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-3 gap-2">
               {onOpenProfile && (
                 <button
                   type="button"
@@ -275,8 +275,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           )}
 
-          {/* Tab Navigation (Responsive Multi-Row Grid on Phones) */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 bg-neutral-900/90 p-1.5 rounded-2xl border border-white/5 shrink-0">
+          {/* Tab Navigation (Compact 3-col / 6-col Grid on Landscape Phones) */}
+          <div className="grid grid-cols-3 md:grid-cols-6 gap-1.5 bg-neutral-900/90 p-1.5 rounded-2xl border border-white/5 shrink-0">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
@@ -285,7 +285,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   soundEngine.playUIClick();
                   setActiveTab(tab.id);
                 }}
-                className={`min-h-[44px] py-2 px-3 rounded-xl text-xs font-mono font-bold uppercase flex items-center justify-center gap-2 transition whitespace-nowrap touch-manipulation ${
+                className={`min-h-[40px] py-1.5 px-2.5 rounded-xl text-[11px] sm:text-xs font-mono font-bold uppercase flex items-center justify-center gap-1.5 transition whitespace-nowrap touch-manipulation ${
                   activeTab === tab.id
                     ? 'bg-amber-500 text-black shadow'
                     : 'text-neutral-300 hover:text-white hover:bg-white/5'
@@ -809,11 +809,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Fixed Footer Action Bar */}
-        <div className="flex items-center justify-between gap-3 px-5 sm:px-6 py-3.5 border-t border-neutral-800 bg-neutral-950 shrink-0">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-2.5 sm:py-3 border-t border-neutral-800 bg-neutral-950 shrink-0">
           <button
             type="button"
             onClick={handleResetDefaults}
-            className="min-h-[46px] py-2.5 px-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-300 hover:text-white text-xs font-mono font-bold flex items-center gap-2 transition active:scale-95 touch-manipulation"
+            className="min-h-[40px] sm:min-h-[44px] py-2 px-3.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-300 hover:text-white text-xs font-mono font-bold flex items-center gap-2 transition active:scale-95 touch-manipulation"
           >
             <RotateCcw className="w-4 h-4" />
             <span>Reset Defaults</span>
@@ -825,7 +825,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               soundEngine.playUIClick();
               onClose();
             }}
-            className="min-h-[46px] py-2.5 px-6 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-xs sm:text-sm uppercase tracking-wider transition shadow active:scale-95 touch-manipulation"
+            className="min-h-[40px] sm:min-h-[44px] py-2 px-5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-xs sm:text-sm uppercase tracking-wider transition shadow active:scale-95 touch-manipulation"
           >
             Save &amp; Apply
           </button>

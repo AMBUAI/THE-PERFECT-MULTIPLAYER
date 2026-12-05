@@ -96,14 +96,14 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   const leadingVoteCount = voteCounts[leadingMapId] || 0;
 
   return (
-    <LandscapeFitContainer minWidth={1180} minHeight={700} className="bg-neutral-950">
-      <div className="relative w-full h-full flex flex-col justify-between px-6 py-4 select-none bg-neutral-950 text-white overflow-hidden font-sans">
+    <LandscapeFitContainer minWidth={1060} minHeight={560} className="bg-neutral-950">
+      <div className="relative w-full h-full flex flex-col justify-between px-5 py-2.5 select-none bg-neutral-950 text-white overflow-hidden font-sans">
         {/* Background Subtle Atmosphere */}
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(245,158,11,0.06),rgba(255,255,255,0))] pointer-events-none" />
         <div className="absolute inset-0 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:32px_32px] opacity-[0.03] pointer-events-none" />
 
         {/* HEADER BAR */}
-        <header className="relative z-10 flex items-center justify-between border-b border-white/5 pb-3.5 shrink-0">
+        <header className="relative z-10 flex items-center justify-between border-b border-white/5 pb-2 shrink-0">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -111,16 +111,16 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 soundEngine.playUIClick();
                 onLeaveLobby();
               }}
-              className="p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-neutral-300 hover:text-white transition active:scale-95 touch-manipulation"
+              className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-neutral-300 hover:text-white transition active:scale-95 touch-manipulation"
               title="Leave Lobby"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
             <div>
-              <h2 className="text-lg font-black tracking-wider uppercase text-white">
+              <h2 className="text-base font-black tracking-wider uppercase text-white leading-tight">
                 TACTICAL OPERATIONS LOBBY
               </h2>
-              <div className="flex items-center gap-2 text-xs font-mono text-neutral-400">
+              <div className="flex items-center gap-2 text-[11px] font-mono text-neutral-400">
                 <span className="text-emerald-400 font-semibold">
                   {humanPlayers.length} {humanPlayers.length === 1 ? 'PLAYER' : 'PLAYERS'}
                 </span>
@@ -149,23 +149,23 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                   soundEngine.playUIClick();
                   onOpenInviteFriends();
                 }}
-                className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 hover:border-amber-400/50 text-xs font-mono font-bold text-amber-400 transition active:scale-95 whitespace-nowrap shrink-0 touch-manipulation"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 hover:border-amber-400/50 text-xs font-mono font-bold text-amber-400 transition active:scale-95 whitespace-nowrap shrink-0 touch-manipulation"
               >
                 <UserPlus className="w-4 h-4" />
                 <span>Invite Friends</span>
               </button>
             )}
-            <div className="flex items-center gap-3 bg-neutral-900/60 backdrop-blur-md border border-white/10 rounded-2xl px-4 py-1.5 shadow-xl">
+            <div className="flex items-center gap-2.5 bg-neutral-900/60 backdrop-blur-md border border-white/10 rounded-xl px-3.5 py-1 shadow-xl">
               <div className="flex flex-col">
-                <span className="text-[10px] font-mono text-neutral-400 uppercase tracking-wider">ROOM ACCESS CODE</span>
-                <span className="text-lg font-black font-mono tracking-widest text-amber-400">
+                <span className="text-[9px] font-mono text-neutral-400 uppercase tracking-wider">ROOM CODE</span>
+                <span className="text-base font-black font-mono tracking-widest text-amber-400 leading-tight">
                   {room.roomCode}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={handleCopyCode}
-                className="p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-white transition active:scale-95 touch-manipulation"
+                className="p-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-white transition active:scale-95 touch-manipulation"
                 title="Copy room code"
               >
                 {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
@@ -175,11 +175,11 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
         </header>
 
         {/* MAIN TWO-COLUMN GRID (FIXED SIDE-BY-SIDE FOR LANDSCAPE MOBILE + DESKTOP) */}
-        <main className="relative z-10 flex-1 grid grid-cols-12 gap-5 my-3 min-h-0 overflow-hidden">
+        <main className="relative z-10 flex-1 grid grid-cols-12 gap-4 my-2 min-h-0 overflow-hidden">
           {/* Left Column: Player Roster & Radio Chat (5 cols) */}
-          <div className="col-span-5 flex flex-col gap-3 min-h-0">
+          <div className="col-span-5 flex flex-col gap-2.5 min-h-0">
             {/* Roster Card */}
-            <div className="bg-neutral-900/40 backdrop-blur-xl border border-white/10 rounded-3xl p-4 shadow-2xl flex-1 flex flex-col min-h-0">
+            <div className="bg-neutral-900/40 backdrop-blur-xl border border-white/10 rounded-2xl p-3 shadow-2xl flex-1 flex flex-col min-h-0">
               <div className="flex items-center justify-between pb-2 border-b border-white/5 text-xs font-mono font-bold tracking-wider text-neutral-400 shrink-0">
                 <span className="flex items-center gap-2">
                   <Users className="w-4 h-4 text-amber-400" />
@@ -243,7 +243,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             </div>
 
             {/* Lobby Text Chat */}
-            <div className="bg-neutral-900/40 backdrop-blur-xl border border-white/10 rounded-3xl p-4 shadow-2xl h-40 shrink-0 flex flex-col justify-between">
+            <div className="bg-neutral-900/40 backdrop-blur-xl border border-white/10 rounded-2xl p-3 shadow-2xl h-32 shrink-0 flex flex-col justify-between">
               <div className="text-xs font-mono font-bold tracking-wider text-neutral-400 pb-1.5 border-b border-white/5 flex items-center justify-between">
                 <span className="flex items-center gap-2">
                   <MessageSquare className="w-4 h-4 text-amber-400" />
@@ -286,15 +286,15 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
           </div>
 
           {/* Right Column: Map Voting & Match Parameters (7 cols) */}
-          <div className="col-span-7 flex flex-col gap-3 min-h-0">
+          <div className="col-span-7 flex flex-col gap-2.5 min-h-0">
             {/* Map Voting Cards */}
-            <div className="bg-neutral-900/40 backdrop-blur-xl border border-white/10 rounded-3xl p-3.5 shadow-2xl flex-1 flex flex-col min-h-0">
-              <div className="flex items-center justify-between pb-2 border-b border-white/5 text-xs font-mono font-bold tracking-wider text-neutral-400 shrink-0">
+            <div className="bg-neutral-900/40 backdrop-blur-xl border border-white/10 rounded-2xl p-3 shadow-2xl flex-1 flex flex-col min-h-0">
+              <div className="flex items-center justify-between pb-1.5 border-b border-white/5 text-xs font-mono font-bold tracking-wider text-neutral-400 shrink-0">
                 <span>TACTICAL SECTOR VOTING</span>
                 <span className="text-amber-400 font-semibold">CAST VOTE</span>
               </div>
 
-              <div className="grid grid-cols-3 gap-2.5 pt-2.5 pb-1 pr-1 overflow-y-auto flex-1 min-h-0">
+              <div className="grid grid-cols-3 gap-2 pt-2 pb-1 pr-1 overflow-y-auto flex-1 min-h-0">
                 {ALL_MAP_IDS.map((mId) => {
                   const meta = MAPS_CATALOG[mId];
                   const votes = voteCounts[mId] || 0;
@@ -310,7 +310,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                         soundEngine.playUIClick();
                         onVoteMap(mId);
                       }}
-                      className={`relative text-left p-2 rounded-2xl border transition flex flex-col justify-between touch-manipulation active:scale-[0.98] ${
+                      className={`relative text-left p-1.5 rounded-xl border transition flex flex-col justify-between touch-manipulation active:scale-[0.98] ${
                         isSelected
                           ? 'bg-amber-500/15 border-amber-400/80 shadow-[0_0_15px_rgba(245,158,11,0.2)]'
                           : isLeading
@@ -323,13 +323,14 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                           mapId={mId}
                           isSelected={isSelected}
                           isLeading={isLeading}
+                          compact
                         />
                         <div className="text-[11px] font-black text-white truncate">{meta.name}</div>
                         <div className="text-[10px] text-neutral-400 line-clamp-1 mt-0.5 leading-tight">
                           {meta.description}
                         </div>
                       </div>
-                      <div className="mt-1.5 flex items-center justify-between text-[10px] font-mono">
+                      <div className="mt-1 flex items-center justify-between text-[10px] font-mono">
                         <span className="text-neutral-500 uppercase">{meta.size}</span>
                         <span className={`font-bold tabular-nums ${isLeading ? 'text-emerald-400' : 'text-amber-400'}`}>
                           {votes} {votes === 1 ? 'VOTE' : 'VOTES'}
@@ -342,8 +343,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             </div>
 
             {/* Host Match Settings */}
-            <div className="bg-neutral-900/40 backdrop-blur-xl border border-white/10 rounded-3xl p-3.5 shadow-2xl flex flex-col gap-2 shrink-0">
-              <div className="text-xs font-mono font-bold tracking-wider text-neutral-400 pb-1.5 border-b border-white/5 flex items-center justify-between">
+            <div className="bg-neutral-900/40 backdrop-blur-xl border border-white/10 rounded-2xl p-3 shadow-2xl flex flex-col gap-1.5 shrink-0">
+              <div className="text-xs font-mono font-bold tracking-wider text-neutral-400 pb-1 border-b border-white/5 flex items-center justify-between">
                 <span>MATCH PARAMETERS</span>
                 {!isHost && <span className="text-neutral-500 text-[10px]">CONFIGURED BY SQUAD LEADER</span>}
               </div>
@@ -434,7 +435,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
         )}
 
         {/* BOTTOM ACTION BAR */}
-        <footer className="relative z-10 flex items-center justify-between border-t border-white/5 pt-3 shrink-0">
+        <footer className="relative z-10 flex items-center justify-between border-t border-white/5 pt-2 shrink-0">
           <div className="flex items-center gap-2 text-xs font-mono text-neutral-400">
             <span>DESIGNATED SECTOR:</span>
             <span className="text-amber-400 font-bold uppercase tracking-wide">
@@ -464,7 +465,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                   soundEngine.playUIClick();
                   onStartMatch();
                 }}
-                className={`py-3 px-8 rounded-2xl font-black text-sm tracking-wider uppercase transition flex items-center gap-2 active:scale-95 touch-manipulation whitespace-nowrap ${
+                className={`py-2.5 px-7 rounded-xl font-black text-xs tracking-wider uppercase transition flex items-center gap-2 active:scale-95 touch-manipulation whitespace-nowrap ${
                   isPrivateReadyBlocked || isCountdownActive
                     ? 'bg-neutral-800 text-neutral-400 cursor-not-allowed border border-white/10'
                     : 'bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:from-amber-400 hover:to-amber-300 text-black shadow-[0_0_25px_rgba(245,158,11,0.35)]'

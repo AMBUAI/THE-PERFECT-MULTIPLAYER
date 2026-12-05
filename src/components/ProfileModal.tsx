@@ -112,24 +112,24 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-fade-in"
+      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-5 animate-fade-in"
       style={{
-        paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))',
-        paddingRight: 'max(0.75rem, env(safe-area-inset-right, 0px))',
-        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))',
-        paddingLeft: 'max(0.75rem, env(safe-area-inset-left, 0px))',
+        paddingTop: 'max(0.5rem, env(safe-area-inset-top, 0px))',
+        paddingRight: 'max(0.5rem, env(safe-area-inset-right, 0px))',
+        paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom, 0px))',
+        paddingLeft: 'max(0.5rem, env(safe-area-inset-left, 0px))',
       }}
     >
-      <div className="bg-neutral-900 border border-neutral-700 rounded-3xl max-w-4xl w-full max-h-full flex flex-col overflow-hidden shadow-2xl text-white">
+      <div className="bg-neutral-900 border border-neutral-700 rounded-2xl sm:rounded-3xl max-w-4xl w-full max-h-[96dvh] flex flex-col overflow-hidden shadow-2xl text-white">
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-neutral-800 shrink-0">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-2.5 sm:py-3.5 border-b border-neutral-800 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
               <Shield className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <h2 className="text-base sm:text-lg font-black tracking-wider uppercase truncate">Profile</h2>
-              <p className="text-xs font-mono text-neutral-400 truncate">
+              <p className="text-[11px] sm:text-xs font-mono text-neutral-400 truncate">
                 Operator Identity · Outfit &amp; Squad Friend List
               </p>
             </div>
@@ -141,17 +141,17 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               onClose();
             }}
             aria-label="Close Profile"
-            className="min-h-[44px] min-w-[44px] rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white transition flex items-center justify-center touch-manipulation shrink-0"
+            className="min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white transition flex items-center justify-center touch-manipulation shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto touch-pan-y p-5 sm:p-6">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+        <div className="flex-1 overflow-y-auto touch-pan-y p-3.5 sm:p-5">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
             {/* Left Column: Identity, Nickname, Stats, Recovery Key */}
-            <div className="md:col-span-6 flex flex-col gap-4">
+            <div className="md:col-span-6 flex flex-col gap-3.5">
               {/* 15-Digit Anonymous Player Code */}
               <div className="bg-neutral-950/80 border border-neutral-800 rounded-2xl p-4 flex items-center justify-between gap-3">
                 <div className="min-w-0">

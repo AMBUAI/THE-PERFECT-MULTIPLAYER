@@ -626,8 +626,8 @@ export const HUD: React.FC<HUDProps> = ({
         style={getClusterStyle('topBar')}
       >
         {/* Top-Left: Health & Network Status */}
-        <div className={`flex items-center gap-3 bg-neutral-950/85 backdrop-blur-md border rounded-2xl px-4 py-2 shadow-2xl ${hcBorder}`}>
-          <div className="flex flex-col gap-1 min-w-[120px]">
+        <div className={`flex items-center gap-2 sm:gap-3 bg-neutral-950/85 backdrop-blur-md border rounded-2xl px-3 sm:px-4 py-1.5 sm:py-2 shadow-2xl ${hcBorder}`}>
+          <div className="flex flex-col gap-1 min-w-[96px] sm:min-w-[120px]">
             <div className="flex items-center justify-between text-[11px] font-mono tracking-wider">
               <span className="text-neutral-400 font-semibold">HEALTH</span>
               <span className={`font-black tabular-nums ${health < 35 ? 'text-red-400' : 'text-emerald-400'}`}>
@@ -670,7 +670,7 @@ export const HUD: React.FC<HUDProps> = ({
         </div>
 
         {/* Top-Center: Real-Time Stopwatch Timer & Sector Map */}
-        <div className={`flex items-center gap-2 bg-neutral-950/85 backdrop-blur-md border rounded-2xl px-5 py-2 shadow-2xl ${hcBorder}`}>
+        <div className={`flex items-center gap-2 bg-neutral-950/85 backdrop-blur-md border rounded-2xl px-3.5 sm:px-5 py-1.5 sm:py-2 shadow-2xl ${hcBorder}`}>
           <span
             className={`text-sm font-black font-mono tracking-widest tabular-nums ${
               remainingSeconds < 30 ? `text-red-400 font-extrabold ${reducedMotion ? '' : 'animate-pulse'}` : 'text-white'
@@ -679,7 +679,7 @@ export const HUD: React.FC<HUDProps> = ({
             {timeFormatted}
           </span>
           <span className="text-neutral-600 text-xs font-mono">·</span>
-          <span className="text-[11px] font-mono uppercase tracking-wider text-amber-400 font-bold truncate max-w-[140px]">
+          <span className="text-[11px] font-mono uppercase tracking-wider text-amber-400 font-bold truncate max-w-[110px] sm:max-w-[140px]">
             {currentMap.name.split(':')[0]}
           </span>
           {roomMode === 'quick' && (
@@ -693,7 +693,7 @@ export const HUD: React.FC<HUDProps> = ({
         <div className="flex items-center gap-2">
           <button
             onClick={onOpenScoreboard}
-            className={`flex items-center gap-2 bg-neutral-950/85 backdrop-blur-md border hover:border-amber-400/60 rounded-2xl px-3.5 py-2 text-white text-xs font-mono transition shadow-2xl active:scale-95 group ${hcBorder}`}
+            className={`flex items-center gap-2 bg-neutral-950/85 backdrop-blur-md border hover:border-amber-400/60 rounded-2xl px-3 sm:px-3.5 py-1.5 sm:py-2 text-white text-xs font-mono transition shadow-2xl active:scale-95 group ${hcBorder}`}
             title="Toggle Live Scoreboard [TAB]"
           >
             <Users className="w-3.5 h-3.5 text-amber-400 group-hover:scale-110 transition" />

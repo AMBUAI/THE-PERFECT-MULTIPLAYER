@@ -814,12 +814,14 @@ interface MapPreviewThumbnailProps {
   mapId: MapId;
   isSelected: boolean;
   isLeading: boolean;
+  compact?: boolean;
 }
 
 export const MapPreviewThumbnail: React.FC<MapPreviewThumbnailProps> = ({
   mapId,
   isSelected,
   isLeading,
+  compact = false,
 }) => {
   const customImage = CUSTOM_MAP_THUMBNAILS[mapId] ?? null;
   const [src, setSrc] = useState<string | null>(() => customImage ?? THUMBNAIL_CACHE.get(mapId) ?? null);
@@ -835,7 +837,9 @@ export const MapPreviewThumbnail: React.FC<MapPreviewThumbnailProps> = ({
 
   return (
     <div
-      className={`relative w-full aspect-video rounded-xl overflow-hidden mb-1.5 border transition-colors ${
+      className={`relative w-full rounded-xl overflow-hidden border transition-colors ${
+        compact ? 'aspect-[16/7.2] mb-1' : 'aspect-video mb-1.5'
+      } ${
         isSelected
           ? 'border-amber-400/70'
           : isLeading

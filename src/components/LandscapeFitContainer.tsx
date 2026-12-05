@@ -7,15 +7,42 @@ interface LandscapeFitContainerProps {
   className?: string;
 }
 
+function measureStageLayout(
+  el: HTMLElement | null,
+  minWidth: number,
+  minHeight: number
+): { scale: number; logicalWidth: number; logicalHeight: number } {
+  if (typeof window === 'undefined') {
+    return { scale: 1, logicalWidth: minWidth, logicalHeight: minHeight };
+  }
+  const vv = window.visualViewport;
+  const rawW = el && el.clientWidth > 0 ? el.clientWidth : window.innerWidth;
+  const rawH = el && el.clientHeight > 0 ? el.clientHeight : window.innerHeight;
+  const w = Math.min(rawW, vv?.width ? Math.floor(vv.width) : rawW, window.innerWidth);
+  const h = Math.min(rawH, vv?.height ? Math.floor(vv.height) : rawH, window.innerHeight);
+  if (w <= 0 || h <= 0) {
+    return { scale: 1, logicalWidth: minWidth, logicalHeight: minHeight };
+  }
+  if (w >= minWidth && h >= minHeight) {
+    return { scale: 1, logicalWidth: w, logicalHeight: h };
+  }
+  const scale = Math.max(0.25, Math.min(w / minWidth, h / minHeight));
+  return {
+    scale,
+    logicalWidth: Math.max(minWidth, Math.floor(w / scale)),
+    logicalHeight: Math.max(minHeight, Math.floor(h / scale)),
+  };
+}
+
 /**
  * Dynamically scales a desktop-proportion landscape UI stage to fit cleanly inside
- * any mobile landscape viewport (e.g. 667x375, 844x390) with zero vertical or horizontal scrollbars
+ * any mobile landscape viewport (e.g. 667x375, 740x360, 844x390) with zero scrollbars
  * and full notch safe-area respect.
  */
 export const LandscapeFitContainer: React.FC<LandscapeFitContainerProps> = ({
   children,
-  minWidth = 1180,
-  minHeight = 720,
+  minWidth = 1040,
+  minHeight = 540,
   className = 'bg-neutral-950',
 }) => {
   const safeBoxRef = useRef<HTMLDivElement>(null);
@@ -23,48 +50,54 @@ export const LandscapeFitContainer: React.FC<LandscapeFitContainerProps> = ({
     scale: number;
     logicalWidth: number;
     logicalHeight: number;
-  }>({
-    scale: 1,
-    logicalWidth: minWidth,
-    logicalHeight: minHeight,
-  });
+  }>(() => measureStageLayout(null, minWidth, minHeight));
 
   useEffect(() => {
-    const computeLayout = () => {
-      const el = safeBoxRef.current;
-      const w = el?.clientWidth || window.innerWidth;
-      const h = el?.clientHeight || window.innerHeight;
-      if (w <= 0 || h <= 0) return;
+    let timerIds: number[] = [];
 
-      if (w >= minWidth && h >= minHeight) {
-        setLayout({ scale: 1, logicalWidth: w, logicalHeight: h });
-      } else {
-        const scale = Math.max(0.25, Math.min(w / minWidth, h / minHeight));
-        setLayout({
-          scale,
-          logicalWidth: Math.round(w / scale),
-          logicalHeight: Math.round(h / scale),
-        });
-      }
+    const computeLayout = () => {
+      const next = measureStageLayout(safeBoxRef.current, minWidth, minHeight);
+      setLayout((prev) =>
+        Math.abs(prev.scale - next.scale) < 0.001 &&
+        prev.logicalWidth === next.logicalWidth &&
+        prev.logicalHeight === next.logicalHeight
+          ? prev
+          : next
+      );
+    };
+
+    const handleRotateOrResize = () => {
+      computeLayout();
+      timerIds.forEach((id) => window.clearTimeout(id));
+      timerIds = [
+        window.setTimeout(computeLayout, 60),
+        window.setTimeout(computeLayout, 180),
+        window.setTimeout(computeLayout, 420),
+      ];
     };
 
     computeLayout();
+    const rafId = window.requestAnimationFrame(computeLayout);
     const ro = new ResizeObserver(computeLayout);
     if (safeBoxRef.current) {
       ro.observe(safeBoxRef.current);
     }
-    window.addEventListener('resize', computeLayout);
-    window.addEventListener('orientationchange', computeLayout);
+    window.addEventListener('resize', handleRotateOrResize);
+    window.addEventListener('orientationchange', handleRotateOrResize);
+    window.visualViewport?.addEventListener('resize', computeLayout);
     return () => {
+      window.cancelAnimationFrame(rafId);
+      timerIds.forEach((id) => window.clearTimeout(id));
       ro.disconnect();
-      window.removeEventListener('resize', computeLayout);
-      window.removeEventListener('orientationchange', computeLayout);
+      window.removeEventListener('resize', handleRotateOrResize);
+      window.removeEventListener('orientationchange', handleRotateOrResize);
+      window.visualViewport?.removeEventListener('resize', computeLayout);
     };
   }, [minWidth, minHeight]);
 
   return (
     <div
-      className={`fixed inset-0 w-[100dvw] h-[100dvh] overflow-hidden select-none ${className}`}
+      className={`fixed inset-0 w-full h-full overflow-hidden select-none ${className}`}
       style={{
         paddingTop: 'env(safe-area-inset-top, 0px)',
         paddingRight: 'env(safe-area-inset-right, 0px)',

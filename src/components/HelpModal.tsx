@@ -43,36 +43,44 @@ export const HelpModal: React.FC<HelpModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[120] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6">
-      <div className="bg-neutral-900 border border-neutral-700/80 rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+    <div
+      className="fixed inset-0 z-[120] bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-5"
+      style={{
+        paddingTop: 'max(0.5rem, env(safe-area-inset-top, 0px))',
+        paddingRight: 'max(0.5rem, env(safe-area-inset-right, 0px))',
+        paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom, 0px))',
+        paddingLeft: 'max(0.5rem, env(safe-area-inset-left, 0px))',
+      }}
+    >
+      <div className="bg-neutral-900 border border-neutral-700/80 rounded-2xl w-full max-w-3xl max-h-[96dvh] flex flex-col overflow-hidden shadow-2xl">
         {/* Header */}
-        <div className="px-5 py-4 bg-neutral-950/90 border-b border-neutral-800 flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-2.5 sm:py-3.5 bg-neutral-950/90 border-b border-neutral-800 flex items-center justify-between shrink-0">
           <div>
-            <h2 className="text-lg font-black uppercase tracking-wider text-white flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-black uppercase tracking-wider text-white flex items-center gap-2">
               <BookOpen className="w-5 h-5 text-amber-400" />
               {isFirstRun ? 'Operator Field Briefing' : 'Operator Field Manual'}
             </h2>
             <p className="text-[11px] text-neutral-400">
-              Complete operational reference for combat, identity recovery, lobbies, and HUD customization.
+              Operational reference for combat, identity recovery, lobbies, and HUD customization.
             </p>
           </div>
           <button
             onClick={handleDismiss}
             aria-label="Close Field Manual"
-            className="w-9 h-9 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 flex items-center justify-center cursor-pointer"
+            className="w-9 h-9 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 flex items-center justify-center cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="px-4 py-2.5 bg-neutral-950/50 border-b border-neutral-800 flex flex-wrap gap-1.5">
+        <div className="px-3.5 sm:px-4 py-2 bg-neutral-950/50 border-b border-neutral-800 flex flex-wrap gap-1.5 shrink-0">
           {TABS.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 border transition cursor-pointer ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 border transition cursor-pointer ${
                 tab === t.id
                   ? 'bg-amber-500/20 border-amber-500 text-amber-300'
                   : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white'
@@ -85,7 +93,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({
         </div>
 
         {/* Tab Content */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs text-neutral-300 leading-relaxed">
+        <div className="flex-1 overflow-y-auto touch-pan-y p-3.5 sm:p-5 space-y-3 text-xs text-neutral-300 leading-relaxed">
           {tab === 'controls' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="bg-neutral-950/70 border border-neutral-800 rounded-xl p-3.5 space-y-2">
@@ -206,7 +214,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3.5 bg-neutral-950/90 border-t border-neutral-800 flex items-center justify-between gap-3">
+        <div className="px-4 sm:px-5 py-2.5 sm:py-3 bg-neutral-950/90 border-t border-neutral-800 flex items-center justify-between gap-3 shrink-0">
           {isFirstRun ? (
             <>
               <button

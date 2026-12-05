@@ -11,7 +11,7 @@ function measureStageLayout(
   el: HTMLElement | null,
   minWidth: number,
   minHeight: number
-): { scale: number; logicalWidth: number; logicalHeight: number } {
+): { scale: number; logicalWidth: number; logicalHeight: number; stageMaxHeight?: number } {
   if (typeof window === 'undefined') {
     return { scale: 1, logicalWidth: minWidth, logicalHeight: minHeight };
   }
@@ -23,14 +23,33 @@ function measureStageLayout(
   if (w <= 0 || h <= 0) {
     return { scale: 1, logicalWidth: minWidth, logicalHeight: minHeight };
   }
-  if (w >= minWidth && h >= minHeight) {
-    return { scale: 1, logicalWidth: w, logicalHeight: h };
+
+  const isCoarsePointer =
+    window.matchMedia?.('(pointer: coarse)').matches || (navigator.maxTouchPoints ?? 0) > 0;
+  const isNarrowPhone = isCoarsePointer && w < 1024;
+
+  let scale = 1;
+  let logicalWidth = w;
+  let logicalHeight = h;
+
+  if (w < minWidth || h < minHeight) {
+    scale = Math.max(0.25, Math.min(w / minWidth, h / minHeight));
+    logicalWidth = Math.max(minWidth, Math.floor(w / scale));
+    logicalHeight = Math.max(minHeight, Math.floor(h / scale));
   }
-  const scale = Math.max(0.25, Math.min(w / minWidth, h / minHeight));
+
+  // If a mobile phone loads inside a tall preview iframe (where w ~ 740 but h ~ 640 while
+  // only ~360-420px is physically visible at once), keep the interactive stage within ~480
+  // logical px so top-to-bottom UI stays 100% on-screen with zero clipping.
+  const phoneMaxLogicalH = Math.max(minHeight, 480);
+  const stageMaxHeight =
+    isNarrowPhone && logicalHeight > phoneMaxLogicalH ? phoneMaxLogicalH : undefined;
+
   return {
     scale,
-    logicalWidth: Math.max(minWidth, Math.floor(w / scale)),
-    logicalHeight: Math.max(minHeight, Math.floor(h / scale)),
+    logicalWidth,
+    logicalHeight,
+    stageMaxHeight,
   };
 }
 
@@ -41,8 +60,8 @@ function measureStageLayout(
  */
 export const LandscapeFitContainer: React.FC<LandscapeFitContainerProps> = ({
   children,
-  minWidth = 1040,
-  minHeight = 540,
+  minWidth = 1000,
+  minHeight = 460,
   className = 'bg-neutral-950',
 }) => {
   const safeBoxRef = useRef<HTMLDivElement>(null);
@@ -50,6 +69,7 @@ export const LandscapeFitContainer: React.FC<LandscapeFitContainerProps> = ({
     scale: number;
     logicalWidth: number;
     logicalHeight: number;
+    stageMaxHeight?: number;
   }>(() => measureStageLayout(null, minWidth, minHeight));
 
   useEffect(() => {
@@ -60,7 +80,8 @@ export const LandscapeFitContainer: React.FC<LandscapeFitContainerProps> = ({
       setLayout((prev) =>
         Math.abs(prev.scale - next.scale) < 0.001 &&
         prev.logicalWidth === next.logicalWidth &&
-        prev.logicalHeight === next.logicalHeight
+        prev.logicalHeight === next.logicalHeight &&
+        prev.stageMaxHeight === next.stageMaxHeight
           ? prev
           : next
       );
@@ -95,6 +116,8 @@ export const LandscapeFitContainer: React.FC<LandscapeFitContainerProps> = ({
     };
   }, [minWidth, minHeight]);
 
+  const effectiveLogicalHeight = layout.stageMaxHeight ?? layout.logicalHeight;
+
   return (
     <div
       className={`fixed inset-0 w-full h-full overflow-hidden select-none ${className}`}
@@ -111,9 +134,14 @@ export const LandscapeFitContainer: React.FC<LandscapeFitContainerProps> = ({
             layout.scale < 0.999
               ? {
                   width: `${layout.logicalWidth}px`,
-                  height: `${layout.logicalHeight}px`,
+                  height: `${effectiveLogicalHeight}px`,
                   transform: `scale(${layout.scale})`,
                   transformOrigin: 'top left',
+                }
+              : layout.stageMaxHeight
+              ? {
+                  width: '100%',
+                  height: `${effectiveLogicalHeight}px`,
                 }
               : { width: '100%', height: '100%' }
           }

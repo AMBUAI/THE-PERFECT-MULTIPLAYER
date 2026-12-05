@@ -838,7 +838,7 @@ export const MapPreviewThumbnail: React.FC<MapPreviewThumbnailProps> = ({
   return (
     <div
       className={`relative w-full rounded-xl overflow-hidden border transition-colors ${
-        compact ? 'aspect-[16/7.2] mb-1' : 'aspect-video mb-1.5'
+        compact ? 'h-[66px] mb-1' : 'aspect-video mb-1.5'
       } ${
         isSelected
           ? 'border-amber-400/70'

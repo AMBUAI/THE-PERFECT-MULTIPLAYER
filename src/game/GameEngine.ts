@@ -20,6 +20,7 @@ import {
 } from '../../shared/types.ts';
 import { WEAPON_CATALOG, FOOD_CATALOG, STARTER_WEAPON_ID } from '../../shared/weapons.ts';
 import { MAPS_CATALOG } from '../../shared/maps.ts';
+import { computeHorizontalMoveVector, getForwardVectorFromYaw } from '../../shared/movement.ts';
 import {
   getMapLayout,
   buildDynamicColliders,
@@ -218,6 +219,7 @@ export class GameEngine {
     weaponSlot: 0,
     interact: false,
   };
+  private heldMoveKeys = new Set<string>();
 
   // Viewmodel & TPP Local Full-Body Character
   private viewModelGroup = new THREE.Group();
@@ -1153,10 +1155,11 @@ export class GameEngine {
     }
     const peer = this.otherPlayers.get(p.id);
     if (peer) {
+      const charYaw = p.isBot ? p.yaw : p.yaw + Math.PI;
       peer.targetPos.set(p.x, p.y, p.z);
       peer.group.position.set(p.x, p.y, p.z);
-      peer.targetYaw = p.yaw;
-      peer.group.rotation.y = p.yaw;
+      peer.targetYaw = charYaw;
+      peer.group.rotation.y = charYaw;
       peer.group.visible = !p.isDead;
     }
   }
@@ -1283,13 +1286,15 @@ export class GameEngine {
           char.weaponMount.add(flashLight);
         }
 
+        const initCharYaw = p.isBot ? p.yaw : p.yaw + Math.PI;
+        group.rotation.y = initCharYaw;
         this.scene.add(group);
         peer = {
           group,
           char,
           outfit: p.outfit || 'woodland',
           targetPos: new THREE.Vector3(p.x, p.y, p.z),
-          targetYaw: p.yaw,
+          targetYaw: initCharYaw,
           weaponId: p.weaponId,
           activeAttachments: p.activeAttachments,
           isSprinting: !!p.isSprinting,
@@ -1331,8 +1336,9 @@ export class GameEngine {
       const dzPeer = peer.targetPos.z - p.z;
       const largeJump = dxPeer * dxPeer + dzPeer * dzPeer > 64;
 
+      const charYaw = p.isBot ? p.yaw : p.yaw + Math.PI;
       peer.targetPos.set(p.x, p.y, p.z);
-      peer.targetYaw = p.yaw;
+      peer.targetYaw = charYaw;
       peer.activeAttachments = p.activeAttachments;
       peer.isSprinting = !!p.isSprinting;
       peer.isCrouching = !!p.isCrouching;
@@ -1344,7 +1350,7 @@ export class GameEngine {
       peer.group.visible = !p.isDead;
       if ((wasHidden && !p.isDead) || largeJump) {
         peer.group.position.set(p.x, p.y, p.z);
-        peer.group.rotation.y = p.yaw;
+        peer.group.rotation.y = charYaw;
       }
     }
 
@@ -2042,23 +2048,24 @@ export class GameEngine {
 
     switch (e.code) {
       case 'KeyW':
-        this.inputState.forward = 1;
-        this.isMobileMoveActive = false;
-        if (this.forwardHoldStartTime === null) {
-          this.forwardHoldStartTime = performance.now();
-        }
+      case 'ArrowUp':
+        this.heldMoveKeys.add(e.code);
+        this.syncKeyboardMoveAxes();
         break;
       case 'KeyS':
-        this.inputState.forward = -1;
-        this.isMobileMoveActive = false;
-        this.forwardHoldStartTime = null;
-        this.inputState.isSprinting = false;
+      case 'ArrowDown':
+        this.heldMoveKeys.add(e.code);
+        this.syncKeyboardMoveAxes();
         break;
       case 'KeyA':
-        this.inputState.strafe = -1;
+      case 'ArrowLeft':
+        this.heldMoveKeys.add(e.code);
+        this.syncKeyboardMoveAxes();
         break;
       case 'KeyD':
-        this.inputState.strafe = 1;
+      case 'ArrowRight':
+        this.heldMoveKeys.add(e.code);
+        this.syncKeyboardMoveAxes();
         break;
       case 'ShiftLeft':
       case 'ShiftRight':
@@ -2138,20 +2145,41 @@ export class GameEngine {
     }
   };
 
+  private syncKeyboardMoveAxes() {
+    const fwd =
+      (this.heldMoveKeys.has('KeyW') || this.heldMoveKeys.has('ArrowUp') ? 1 : 0) -
+      (this.heldMoveKeys.has('KeyS') || this.heldMoveKeys.has('ArrowDown') ? 1 : 0);
+    const str =
+      (this.heldMoveKeys.has('KeyD') || this.heldMoveKeys.has('ArrowRight') ? 1 : 0) -
+      (this.heldMoveKeys.has('KeyA') || this.heldMoveKeys.has('ArrowLeft') ? 1 : 0);
+
+    this.inputState.forward = fwd;
+    this.inputState.strafe = str;
+    this.isMobileMoveActive = false;
+
+    if (fwd > 0) {
+      if (this.forwardHoldStartTime === null) {
+        this.forwardHoldStartTime = performance.now();
+      }
+    } else {
+      this.forwardHoldStartTime = null;
+      this.inputState.isSprinting = false;
+      this.sprintCancelledUntil = 0;
+    }
+  }
+
   private onKeyUp = (e: KeyboardEvent) => {
     switch (e.code) {
       case 'KeyW':
-        this.inputState.forward = 0;
-        this.forwardHoldStartTime = null;
-        this.inputState.isSprinting = false;
-        this.sprintCancelledUntil = 0;
-        break;
+      case 'ArrowUp':
       case 'KeyS':
-        this.inputState.forward = 0;
-        break;
+      case 'ArrowDown':
       case 'KeyA':
+      case 'ArrowLeft':
       case 'KeyD':
-        this.inputState.strafe = 0;
+      case 'ArrowRight':
+        this.heldMoveKeys.delete(e.code);
+        this.syncKeyboardMoveAxes();
         break;
       case 'ShiftLeft':
       case 'ShiftRight':
@@ -2234,9 +2262,20 @@ export class GameEngine {
     }
   };
 
+  private onWindowBlur = () => {
+    this.heldMoveKeys.clear();
+    this.inputState.forward = 0;
+    this.inputState.strafe = 0;
+    this.inputState.isShooting = false;
+    this.inputState.isSprinting = false;
+    this.manualShiftSprint = false;
+    this.forwardHoldStartTime = null;
+  };
+
   private setupInputs() {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('blur', this.onWindowBlur);
     this.renderer.domElement.addEventListener('contextmenu', this.onCanvasContextMenu);
     window.addEventListener('contextmenu', this.onWindowContextMenu);
     this.renderer.domElement.addEventListener('click', this.onCanvasClick);
@@ -2248,6 +2287,7 @@ export class GameEngine {
   public setOverlayOpen(open: boolean) {
     this.isOverlayOpen = open;
     if (open) {
+      this.heldMoveKeys.clear();
       this.inputState.forward = 0;
       this.inputState.strafe = 0;
       this.inputState.isShooting = false;
@@ -2815,13 +2855,11 @@ export class GameEngine {
         ? 1.4
         : 4.8) * foodSpeedBuff;
 
-    const cosY = Math.cos(this.yaw);
-    const sinY = Math.sin(this.yaw);
-
     const effForward = this.isSliding ? 1 : this.inputState.forward;
     const effStrafe = this.isSliding ? this.inputState.strafe * 0.25 : this.inputState.strafe;
-    const targetVelX = (effStrafe * cosY + effForward * sinY) * baseSpeed;
-    const targetVelZ = (-effStrafe * sinY + effForward * cosY) * baseSpeed;
+    const moveVec = computeHorizontalMoveVector(this.yaw, effForward, effStrafe);
+    const targetVelX = moveVec.x * baseSpeed;
+    const targetVelZ = moveVec.z * baseSpeed;
 
     const accel = this.isSliding ? 10 : isMoving ? (this.isGrounded ? 15 : 4) : 18;
     this.velocity.x = THREE.MathUtils.damp(this.velocity.x, targetVelX, accel, dt);
@@ -2868,10 +2906,11 @@ export class GameEngine {
           soundEngine.playLadderStep();
         }
         if (this.predictedPos.y >= nearbyLadder.maxY) {
-          // Step cleanly off ladder onto roof deck
+          // Step cleanly off ladder forward onto roof deck
+          const fwd = getForwardVectorFromYaw(this.yaw);
           this.predictedPos.y = nearbyLadder.maxY + 0.08;
-          this.predictedPos.x += sinY * 1.1;
-          this.predictedPos.z += cosY * 1.1;
+          this.predictedPos.x += fwd.x * 1.1;
+          this.predictedPos.z += fwd.z * 1.1;
           this.onLadder = false;
           this.isGrounded = true;
           this.verticalVelocity = 0;
@@ -2907,22 +2946,23 @@ export class GameEngine {
 
       // Jump OR Low-Wall Mantle / Vault if facing low cover (<= 1.35m)
       if (this.inputState.isJumping && this.isGrounded && !this.inputState.isProne) {
-        const blockedDist = Math.hypot(resolved.x - (prevX + sinY * 0.45), resolved.z - (prevZ + cosY * 0.45));
+        const fwd = getForwardVectorFromYaw(this.yaw);
+        const blockedDist = Math.hypot(resolved.x - (prevX + fwd.x * 0.45), resolved.z - (prevZ + fwd.z * 0.45));
         let didMantle = false;
         if (this.inputState.forward > 0.25 && blockedDist > 0.05) {
           const checkVault = resolveHorizontalCollision(
             layout,
-            prevX + sinY * 0.9,
+            prevX + fwd.x * 0.9,
             this.predictedPos.y + 1.32,
-            prevZ + cosY * 0.9,
+            prevZ + fwd.z * 0.9,
             1.4,
             0.52,
             dynColliders
           );
-          if (Math.hypot(checkVault.x - (prevX + sinY * 0.9), checkVault.z - (prevZ + cosY * 0.9)) < 0.25) {
+          if (Math.hypot(checkVault.x - (prevX + fwd.x * 0.9), checkVault.z - (prevZ + fwd.z * 0.9)) < 0.25) {
             this.verticalVelocity = 7.4;
-            this.predictedPos.x += sinY * 0.35;
-            this.predictedPos.z += cosY * 0.35;
+            this.predictedPos.x += fwd.x * 0.35;
+            this.predictedPos.z += fwd.z * 0.35;
             this.isGrounded = false;
             this.inputState.isJumping = false;
             soundEngine.playMantle();
@@ -3646,6 +3686,7 @@ export class GameEngine {
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('blur', this.onWindowBlur);
     window.removeEventListener('contextmenu', this.onWindowContextMenu);
     window.removeEventListener('mousemove', this.onMouseMove);
     window.removeEventListener('mousedown', this.onMouseDown);

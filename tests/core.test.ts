@@ -24,6 +24,11 @@ import {
 import { MIXAMO_ANIMATION_REGISTRY } from '../src/game/AnimationManifest.ts';
 import { CharacterRenderer } from '../src/game/CharacterRenderer.ts';
 import { measureMatchViewportBox } from '../src/components/LandscapeFitContainer.tsx';
+import {
+  computeHorizontalMoveVector,
+  getForwardVectorFromYaw,
+  getRightVectorFromYaw,
+} from '../shared/movement.ts';
 
 interface MockSocket {
   readyState: number;
@@ -722,3 +727,134 @@ test('measureMatchViewportBox clamps tall mobile preview frames and detects comp
   assert.equal(desktop.height, 900);
   assert.equal(desktop.isCompactViewport, false);
 });
+
+test('computeHorizontalMoveVector aligns W/A/S/D and mobile joystick directions with Three.js camera yaw', () => {
+  // At yaw=0, camera faces -Z and camera-right is +X
+  const fwd0 = getForwardVectorFromYaw(0);
+  const right0 = getRightVectorFromYaw(0);
+  assert.ok(Math.abs(fwd0.x) < 1e-6 && Math.abs(fwd0.z + 1) < 1e-6);
+  assert.ok(Math.abs(right0.x - 1) < 1e-6 && Math.abs(right0.z) < 1e-6);
+
+  // W / Joystick UP (forward = +1) -> moves along -Z
+  const w0 = computeHorizontalMoveVector(0, 1, 0);
+  assert.ok(Math.abs(w0.x) < 1e-6 && w0.z < -0.99);
+
+  // S / Joystick DOWN (forward = -1) -> moves along +Z
+  const s0 = computeHorizontalMoveVector(0, -1, 0);
+  assert.ok(Math.abs(s0.x) < 1e-6 && s0.z > 0.99);
+
+  // D / Joystick RIGHT (strafe = +1) -> moves along +X; A / LEFT -> -X
+  const d0 = computeHorizontalMoveVector(0, 0, 1);
+  const a0 = computeHorizontalMoveVector(0, 0, -1);
+  assert.ok(d0.x > 0.99 && Math.abs(d0.z) < 1e-6);
+  assert.ok(a0.x < -0.99 && Math.abs(a0.z) < 1e-6);
+
+  // At yaw=+PI/2 (camera rotated left to face -X, right is -Z)
+  const w90 = computeHorizontalMoveVector(Math.PI / 2, 1, 0);
+  const d90 = computeHorizontalMoveVector(Math.PI / 2, 0, 1);
+  assert.ok(w90.x < -0.99 && Math.abs(w90.z) < 1e-6);
+  assert.ok(Math.abs(d90.x) < 1e-6 && d90.z < -0.99);
+
+  // At yaw=PI (camera facing +Z, right is -X)
+  const w180 = computeHorizontalMoveVector(Math.PI, 1, 0);
+  const d180 = computeHorizontalMoveVector(Math.PI, 0, 1);
+  assert.ok(Math.abs(w180.x) < 1e-6 && w180.z > 0.99);
+  assert.ok(d180.x < -0.99 && Math.abs(d180.z) < 1e-6);
+
+  // Diagonal W+D preserves unit speed magnitude (<= 1.0)
+  const diag = computeHorizontalMoveVector(0, 1, 1);
+  assert.ok(Math.abs(Math.hypot(diag.x, diag.z) - 1) < 1e-6);
+  assert.ok(diag.x > 0 && diag.z < 0);
+});
+
+test('GameRoomManager authoritative player_input moves forward along -Z when forward=1 at yaw=0', async () => {
+  const { manager, cleanup } = await createTempEnv();
+  try {
+    const wsHost = createMockSocket();
+    const hostProfile = makeProfile({ id: 'move_host_1', publicCode: 'MOVE0001', nickname: 'MoveTester' });
+    manager.handleMessage(
+      wsHost as unknown as WebSocket,
+      JSON.stringify({ type: 'join_lobby', profile: hostProfile })
+    );
+    const joined = wsHost.sent.find((m) => m.type === 'joined_room');
+    assert.ok(joined && joined.type === 'joined_room');
+    const roomId = joined.room.roomId;
+
+    manager.handleMessage(wsHost as unknown as WebSocket, JSON.stringify({ type: 'start_match' }));
+    const internalRooms = (manager as unknown as { rooms: Map<string, any> }).rooms;
+    const room = internalRooms.get(roomId);
+    const p = room.players.get('move_host_1');
+    assert.ok(p);
+
+    // Place player in open center plaza at (0, 0, 0) so no walls interfere
+    p.state.x = 0;
+    p.state.y = 0;
+    p.state.z = 0;
+    p.lastMoveAt = Date.now() - 100;
+
+    manager.handleMessage(
+      wsHost as unknown as WebSocket,
+      JSON.stringify({
+        type: 'player_input',
+        input: {
+          seq: 1,
+          forward: 1,
+          strafe: 0,
+          yaw: 0,
+          pitch: 0,
+          isSprinting: false,
+          isCrouching: false,
+          isProne: false,
+          isJumping: false,
+          isShooting: false,
+          isAiming: false,
+          isReloading: false,
+          isMelee: false,
+          throwGrenade: false,
+          useMedkit: false,
+          useFood: false,
+          weaponSlot: 0,
+          interact: false,
+        },
+      })
+    );
+
+    assert.ok(p.state.z < -0.1, `Expected forward=1 at yaw=0 to move toward -Z, got z=${p.state.z}`);
+    assert.ok(Math.abs(p.state.x) < 1e-4);
+
+    // Now test strafe right (D) at yaw=0 -> moves +X
+    const prevZ = p.state.z;
+    p.lastMoveAt = Date.now() - 100;
+    manager.handleMessage(
+      wsHost as unknown as WebSocket,
+      JSON.stringify({
+        type: 'player_input',
+        input: {
+          seq: 2,
+          forward: 0,
+          strafe: 1,
+          yaw: 0,
+          pitch: 0,
+          isSprinting: false,
+          isCrouching: false,
+          isProne: false,
+          isJumping: false,
+          isShooting: false,
+          isAiming: false,
+          isReloading: false,
+          isMelee: false,
+          throwGrenade: false,
+          useMedkit: false,
+          useFood: false,
+          weaponSlot: 0,
+          interact: false,
+        },
+      })
+    );
+    assert.ok(p.state.x > 0.1, `Expected strafe=1 at yaw=0 to move toward +X, got x=${p.state.x}`);
+    assert.ok(Math.abs(p.state.z - prevZ) < 1e-4);
+  } finally {
+    await cleanup();
+  }
+});
+

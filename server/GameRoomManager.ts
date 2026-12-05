@@ -17,6 +17,7 @@ import {
   ThrowableType,
   WeaponAttachmentId,
 } from '../shared/types.ts';
+import { computeHorizontalMoveVector, getForwardVectorFromYaw } from '../shared/movement.ts';
 import {
   WEAPON_CATALOG,
   FOOD_CATALOG,
@@ -3005,9 +3006,12 @@ export class GameRoomManager {
     dynColliders: SolidBoxCollider[]
   ) {
     const nowTs = Date.now();
-    const gDirX = Math.sin(yaw);
+    const fwd = thrower.state.isBot
+      ? { x: Math.sin(yaw), z: Math.cos(yaw) }
+      : getForwardVectorFromYaw(yaw);
+    const gDirX = fwd.x;
     const gDirY = Math.max(-0.25, Math.min(0.42, Math.sin(pitch) * 0.65 + 0.12));
-    const gDirZ = Math.cos(yaw);
+    const gDirZ = fwd.z;
     const gMag = Math.sqrt(gDirX * gDirX + gDirY * gDirY + gDirZ * gDirZ) || 1;
     const ndx = gDirX / gMag;
     const ndy = gDirY / gMag;
@@ -3169,11 +3173,10 @@ export class GameRoomManager {
     // Speed scales strictly with dt (m/s * dt), eliminating flood speed-hack
     const metersPerSec = (activeSlide ? 9.2 : activeSprint ? 7.4 : input.isCrouching ? 2.8 : input.isProne ? 1.6 : 5.0) * speedBuff;
     const step = metersPerSec * dt;
-    const cosY = Math.cos(yaw);
-    const sinY = Math.sin(yaw);
+    const moveVec = computeHorizontalMoveVector(yaw, forward, strafe);
 
-    const moveX = (strafe * cosY + forward * sinY) * step;
-    const moveZ = (-strafe * sinY + forward * cosY) * step;
+    const moveX = moveVec.x * step;
+    const moveZ = moveVec.z * step;
 
     const playerHeight = input.isProne ? 0.55 : input.isCrouching || activeSlide ? 1.1 : 1.75;
     const dynColliders = buildDynamicColliders(room.destructibles.values(), room.bunker.chests);

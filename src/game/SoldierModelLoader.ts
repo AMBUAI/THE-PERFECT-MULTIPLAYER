@@ -18,9 +18,6 @@ import { retargetMixamoClipToSoldier } from './MixamoRetargeter.ts';
 export const CUSTOM_SOLDIER_MODEL_URL =
   '/models/characters/soldier_full_tactical_gear.glb';
 
-export const CROUCH_ANIM_MODEL_URL =
-  '/models/characters/soldier_crouched_alert_anim.glb';
-
 export const JUMP_ANIM_MODEL_URL =
   '/models/animations/movement/jump_up.fbx';
 
@@ -65,8 +62,6 @@ interface TemplateMetadata {
   offsetX: number;
   offsetY: number;
   offsetZ: number;
-  crouchClip: THREE.AnimationClip | null;
-  crouchDropY: number;
   jumpClip: THREE.AnimationClip | null;
   retargetedClips: Map<string, RetargetedClipEntry>;
   retargetReports: RetargetedAnimationMeta[];
@@ -74,7 +69,6 @@ interface TemplateMetadata {
 
 let cachedTemplate: TemplateMetadata | null = null;
 let loadPromise: Promise<TemplateMetadata | null> | null = null;
-let crouchGltfPromise: Promise<GLTF | null> | null = null;
 let fbxAnimationPromises = new Map<string, Promise<THREE.Group | null>>();
 let loadFailed = false;
 let maxAnisotropy = 4;
@@ -378,17 +372,6 @@ function disposeTempScene(scene: THREE.Object3D) {
   });
 }
 
-function loadCrouchSourceGltf(): Promise<GLTF | null> {
-  if (crouchGltfPromise) return crouchGltfPromise;
-  crouchGltfPromise = enqueueGlbLoad(() =>
-    createResilientGltfLoader({ skipTextures: true }).loadAsync(CROUCH_ANIM_MODEL_URL)
-  ).catch((err) => {
-    console.warn('Failed to load crouch animation GLB:', err);
-    return null;
-  });
-  return crouchGltfPromise;
-}
-
 function loadMixamoFbxSource(url: string): Promise<THREE.Group | null> {
   const existing = fbxAnimationPromises.get(url);
   if (existing) return existing;
@@ -424,7 +407,7 @@ function retargetAndRegisterSource(
       loopMode: entry.loopMode,
       preservePelvisY: entry.preservePelvisY,
       stripRootXZ: entry.stripRootXZ,
-      measureGroundedDropY: entry.id === 'crouch_alert',
+      measureGroundedDropY: false,
       entryMeta: entry,
     }
   );
@@ -436,10 +419,7 @@ function retargetAndRegisterSource(
       dropY: res.dropY,
       meta: res.meta,
     });
-    if (entry.id === 'crouch_alert') {
-      template.crouchClip = res.clip;
-      template.crouchDropY = res.dropY;
-    } else if (entry.id === 'jump_up') {
+    if (entry.id === 'jump_up') {
       template.jumpClip = res.clip;
     }
   } else if (res.meta.reason) {
@@ -453,16 +433,6 @@ export function isSoldierModelReady(): boolean {
 
 export function isSoldierModelFailed(): boolean {
   return loadFailed;
-}
-
-export function getCrouchAnimationData(): {
-  clip: THREE.AnimationClip | null;
-  dropY: number;
-} {
-  return {
-    clip: cachedTemplate?.crouchClip ?? null,
-    dropY: cachedTemplate?.crouchDropY ?? -0.44,
-  };
 }
 
 export function getJumpAnimationData(): {
@@ -485,10 +455,8 @@ export function loadSoldierModelTemplate(): Promise<TemplateMetadata | null> {
   if (loadPromise) return loadPromise;
 
   // Kick off auxiliary animation loads via shared concurrency queue (non-blocking)
-  const crouchEntry = MIXAMO_ANIMATION_REGISTRY.find((e) => e.id === 'crouch_alert');
   const fbxEntries = MIXAMO_ANIMATION_REGISTRY.filter((e) => e.format === 'fbx');
 
-  const crouchFetch = crouchEntry ? loadCrouchSourceGltf() : Promise.resolve(null);
   const fbxFetches = fbxEntries.map((entry) => ({
     entry,
     promise: loadMixamoFbxSource(entry.url),
@@ -532,30 +500,11 @@ export function loadSoldierModelTemplate(): Promise<TemplateMetadata | null> {
         offsetX: -center.x,
         offsetY: -scaledBox.min.y,
         offsetZ: -center.z,
-        crouchClip: null,
-        crouchDropY: -0.44,
         jumpClip: null,
         retargetedClips: new Map(),
         retargetReports: [],
       };
       loadFailed = false;
-
-      // Retarget crouch GLB once loaded
-      crouchFetch.then((crouchGltf) => {
-        if (!crouchGltf || !cachedTemplate || !crouchEntry) return;
-        try {
-          retargetAndRegisterSource(
-            cachedTemplate,
-            crouchGltf.scene,
-            crouchGltf.animations?.[crouchEntry.embeddedClipIndex ?? 0],
-            crouchEntry
-          );
-        } catch (err) {
-          console.warn('Crouch animation retargeting failed:', err);
-        } finally {
-          disposeTempScene(crouchGltf.scene);
-        }
-      });
 
       // Retarget all registered animation-only Mixamo FBX clips once loaded
       for (const { entry, promise } of fbxFetches) {
@@ -591,9 +540,7 @@ export interface InstantiatedGltfSoldier {
   standingWeaponQuat: THREE.Quaternion;
   mixer: THREE.AnimationMixer | null;
   idleAction: THREE.AnimationAction | null;
-  crouchAction: THREE.AnimationAction | null;
   jumpAction: THREE.AnimationAction | null;
-  crouchDropY: number;
   rig: SoldierRigBindings;
   materials: THREE.Material[];
 }
@@ -604,7 +551,7 @@ export function instantiateGltfSoldier(
 ): InstantiatedGltfSoldier | null {
   if (!cachedTemplate) return null;
 
-  const { gltf, normalizedScale, offsetX, offsetY, offsetZ, crouchClip, crouchDropY, jumpClip } =
+  const { gltf, normalizedScale, offsetX, offsetY, offsetZ, jumpClip } =
     cachedTemplate;
   const clonedScene = SkeletonUtils.clone(gltf.scene);
 
@@ -620,7 +567,6 @@ export function instantiateGltfSoldier(
 
   let mixer: THREE.AnimationMixer | null = null;
   let idleAction: THREE.AnimationAction | null = null;
-  let crouchAction: THREE.AnimationAction | null = null;
   let jumpAction: THREE.AnimationAction | null = null;
 
   if (gltf.animations && gltf.animations.length > 0) {
@@ -628,13 +574,6 @@ export function instantiateGltfSoldier(
     idleAction = mixer.clipAction(gltf.animations[0]);
     idleAction.setEffectiveWeight(1);
     idleAction.play();
-
-    if (crouchClip) {
-      crouchAction = mixer.clipAction(crouchClip);
-      crouchAction.setLoop(THREE.LoopRepeat, Infinity);
-      crouchAction.setEffectiveWeight(0);
-      crouchAction.play();
-    }
 
     if (jumpClip) {
       jumpAction = mixer.clipAction(jumpClip);
@@ -719,9 +658,7 @@ export function instantiateGltfSoldier(
     standingWeaponQuat: weaponMount.quaternion.clone(),
     mixer,
     idleAction,
-    crouchAction,
     jumpAction,
-    crouchDropY,
     rig,
     materials,
   };

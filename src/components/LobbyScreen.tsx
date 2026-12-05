@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Copy, Check, Users, Play, ArrowLeft, Bot, MessageSquare, UserPlus } from 'lucide-react';
 import { RoomState, MapId, PlayerProfile } from '../../shared/types.ts';
 import { ALL_MAP_IDS, MAPS_CATALOG, resolveWinningMap } from '../../shared/maps.ts';
@@ -19,6 +19,8 @@ interface LobbyScreenProps {
   chatMessages: Array<{ sender: string; text: string; time: number }>;
 }
 
+const LOBBY_DURATION_CHIPS_MIN = [1, 2, 3, 4, 5, 7, 10, 15, 20, 30];
+
 export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   room,
   myProfile,
@@ -33,16 +35,37 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
 }) => {
   const [copied, setCopied] = useState(false);
   const [chatInput, setChatInput] = useState('');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!room.countdownEndsAt) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 100);
+    return () => clearInterval(id);
+  }, [room.countdownEndsAt]);
 
   const isHost = room.hostId === myProfile.id;
   const playersList = Object.values(room.players);
-  const humanParticipants = playersList.filter((p) => !p.isBot && !p.isHost);
+  const humanPlayers = playersList.filter((p) => !p.isBot);
+  const botPlayers = playersList.filter((p) => p.isBot);
+  const orderedPlayers = [...humanPlayers, ...botPlayers];
+
+  const humanParticipants = humanPlayers.filter((p) => !p.isHost);
   const readyHumans = humanParticipants.filter((p) => p.ready).length;
   const unreadyCount = humanParticipants.length - readyHumans;
   const isPrivateReadyBlocked = room.roomMode !== 'quick' && unreadyCount > 0;
   const myNetPlayer = room.players[myProfile.id];
   const isMyReady = !!myNetPlayer?.ready;
   const currentDurationMin = Math.max(1, Math.min(30, Math.round((room.settings.durationSeconds || 300) / 60)));
+
+  const countdownRemainingMs = room.countdownEndsAt ? Math.max(0, room.countdownEndsAt - nowMs) : 0;
+  const isCountdownActive = !!room.countdownEndsAt && countdownRemainingMs > 0;
+  const countdownSecDisplay = Math.max(1, Math.ceil(countdownRemainingMs / 1000));
+  const countdownProgressPct = Math.min(100, Math.max(0, ((5000 - countdownRemainingMs) / 5000) * 100));
+
+  const maxBotsAllowed = Math.max(0, (room.settings.maxPlayers || 15) - humanPlayers.length);
 
   const handleCopyCode = () => {
     navigator.clipboard.writeText(room.roomCode);
@@ -52,13 +75,13 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   };
 
   const handleDurationChange = (seconds: number) => {
-    if (!isHost) return;
+    if (!isHost || isCountdownActive) return;
     soundEngine.playUIClick();
     onUpdateSettings({ durationSeconds: seconds });
   };
 
   const handleBotChange = (count: number) => {
-    if (!isHost) return;
+    if (!isHost || isCountdownActive) return;
     onUpdateSettings({ botCount: count });
   };
 
@@ -98,7 +121,13 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 TACTICAL OPERATIONS LOBBY
               </h2>
               <div className="flex items-center gap-2 text-xs font-mono text-neutral-400">
-                <span>{playersList.length} / {room.settings.maxPlayers} OPERATORS</span>
+                <span className="text-emerald-400 font-semibold">
+                  {humanPlayers.length} {humanPlayers.length === 1 ? 'PLAYER' : 'PLAYERS'}
+                </span>
+                <span aria-hidden="true" className="text-neutral-600">·</span>
+                <span className="text-sky-400 font-semibold">{botPlayers.length} BOTS</span>
+                <span aria-hidden="true" className="text-neutral-600">·</span>
+                <span>{playersList.length} / {room.settings.maxPlayers} SLOTS</span>
                 <span aria-hidden="true" className="text-neutral-600">·</span>
                 <span className="text-sky-400 font-semibold">
                   {room.roomMode === 'quick' ? 'QUICK MATCH' : 'PRIVATE ROOM'}
@@ -151,26 +180,36 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
           <div className="col-span-5 flex flex-col gap-3 min-h-0">
             {/* Roster Card */}
             <div className="bg-neutral-900/40 backdrop-blur-xl border border-white/10 rounded-3xl p-4 shadow-2xl flex-1 flex flex-col min-h-0">
-              <div className="flex items-center justify-between pb-2.5 border-b border-white/5 text-xs font-mono font-bold tracking-wider text-neutral-400 shrink-0">
+              <div className="flex items-center justify-between pb-2 border-b border-white/5 text-xs font-mono font-bold tracking-wider text-neutral-400 shrink-0">
                 <span className="flex items-center gap-2">
                   <Users className="w-4 h-4 text-amber-400" />
-                  <span>OPERATOR ROSTER ({playersList.length}/{room.settings.maxPlayers || 15})</span>
+                  <span>SQUAD ROSTER ({humanPlayers.length} PLAYERS · {botPlayers.length} BOTS)</span>
                 </span>
                 <span className={unreadyCount > 0 && room.roomMode !== 'quick' ? 'text-amber-400' : 'text-emerald-400'}>
                   {humanParticipants.length > 0 ? `${readyHumans}/${humanParticipants.length} READY` : 'READY'}
                 </span>
               </div>
 
-              {/* Players List */}
+              {/* Explicit Named Bot Squad Summary */}
+              <div className="mt-2 px-2.5 py-1.5 rounded-xl bg-sky-500/10 border border-sky-500/25 text-[11px] font-mono text-sky-200 flex items-center gap-2 shrink-0">
+                <Bot className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                <span className="truncate">
+                  {botPlayers.length > 0
+                    ? `${botPlayers.length} Active Bots: ${botPlayers.map((b) => b.nickname).join(', ')}`
+                    : '0 Active Bots (Humans Only)'}
+                </span>
+              </div>
+
+              {/* Players & Bots List */}
               <div className="flex-1 overflow-y-auto py-2 flex flex-col gap-1.5 min-h-0">
-                {playersList.map((p) => (
+                {orderedPlayers.map((p) => (
                   <div
                     key={p.id}
                     className="flex items-center justify-between p-2.5 rounded-2xl bg-black/40 border border-white/5 text-sm shrink-0"
                   >
                     <div className="flex items-center gap-2.5">
                       <div className="w-7 h-7 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-center font-mono font-bold text-amber-400 text-xs uppercase">
-                        {p.isBot ? <Bot className="w-3.5 h-3.5" /> : p.nickname.substring(0, 2)}
+                        {p.isBot ? <Bot className="w-3.5 h-3.5 text-sky-400" /> : p.nickname.substring(0, 2)}
                       </div>
                       <div>
                         <div className="font-semibold text-white flex items-center gap-2 text-xs">
@@ -182,7 +221,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                           )}
                           {p.isBot && (
                             <span className="text-[10px] text-sky-400 font-mono uppercase tracking-wider">
-                              BOT
+                              AI BOT
                             </span>
                           )}
                         </div>
@@ -193,17 +232,17 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                     </div>
                     <span
                       className={`text-[10px] font-mono font-bold uppercase whitespace-nowrap shrink-0 ${
-                        p.isHost || p.isBot || p.ready ? 'text-emerald-400' : 'text-neutral-500'
+                        p.isHost || p.isBot || p.ready ? 'text-emerald-400' : 'text-amber-300'
                       }`}
                     >
-                      {p.isHost ? 'HOST' : p.isBot ? 'READY' : p.ready ? 'READY' : 'STANDBY'}
+                      {p.isHost ? 'HOST' : p.isBot ? 'READY' : p.ready ? 'READY' : 'JOINING'}
                     </span>
                   </div>
                 ))}
               </div>
             </div>
 
-            {/* Lobby Chat */}
+            {/* Lobby Text Chat */}
             <div className="bg-neutral-900/40 backdrop-blur-xl border border-white/10 rounded-3xl p-4 shadow-2xl h-40 shrink-0 flex flex-col justify-between">
               <div className="text-xs font-mono font-bold tracking-wider text-neutral-400 pb-1.5 border-b border-white/5 flex items-center justify-between">
                 <span className="flex items-center gap-2">
@@ -309,39 +348,36 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 {!isHost && <span className="text-neutral-500 text-[10px]">CONFIGURED BY SQUAD LEADER</span>}
               </div>
 
-              {/* Match Duration Selector */}
+              {/* Match Duration Scrollable Bar */}
               <div>
                 <div className="flex items-center justify-between text-xs font-mono text-neutral-400 uppercase mb-1.5">
                   <span>OPERATION DURATION (1–30 MIN)</span>
                   <span className="text-amber-400 font-bold">{currentDurationMin} MIN</span>
                 </div>
-                <div className="grid grid-cols-5 gap-2">
-                  {[
-                    { label: '2 MIN', sec: 120 },
-                    { label: '5 MIN', sec: 300 },
-                    { label: '7 MIN', sec: 420 },
-                    { label: '10 MIN', sec: 600 },
-                  ].map((d) => (
-                    <button
-                      type="button"
-                      key={d.sec}
-                      disabled={!isHost}
-                      onClick={() => handleDurationChange(d.sec)}
-                      className={`py-2 rounded-xl text-xs font-mono font-bold border transition touch-manipulation ${
-                        room.settings.durationSeconds === d.sec
-                          ? 'bg-amber-500 text-black border-amber-400 shadow'
-                          : 'bg-black/40 border-white/5 text-neutral-300 hover:border-white/20'
-                      }`}
-                    >
-                      {d.label}
-                    </button>
-                  ))}
-                  <div className="flex items-center gap-1 bg-black/50 border border-white/10 rounded-xl px-2">
+                <div className="flex items-center gap-2">
+                  <div className="flex-1 overflow-x-auto touch-pan-x snap-x flex items-center gap-1.5 pb-1">
+                    {LOBBY_DURATION_CHIPS_MIN.map((min) => (
+                      <button
+                        type="button"
+                        key={min}
+                        disabled={!isHost || isCountdownActive}
+                        onClick={() => handleDurationChange(min * 60)}
+                        className={`snap-start shrink-0 px-3 py-1.5 rounded-xl text-xs font-mono font-bold border transition touch-manipulation ${
+                          currentDurationMin === min
+                            ? 'bg-amber-500 text-black border-amber-400 shadow'
+                            : 'bg-black/40 border-white/5 text-neutral-300 hover:border-white/20'
+                        }`}
+                      >
+                        {min}M
+                      </button>
+                    ))}
+                  </div>
+                  <div className="w-16 shrink-0 flex items-center gap-1 bg-black/50 border border-white/10 rounded-xl px-2 py-1.5">
                     <input
                       type="number"
                       min={1}
                       max={30}
-                      disabled={!isHost}
+                      disabled={!isHost || isCountdownActive}
                       value={currentDurationMin}
                       onChange={(e) => {
                         const mins = Math.max(1, Math.min(30, parseInt(e.target.value || '5', 10) || 1));
@@ -359,24 +395,43 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               <div>
                 <div className="flex items-center justify-between text-xs font-mono text-neutral-400 uppercase mb-1">
                   <span>AI OPPONENTS (BOTS)</span>
-                  <span className="text-amber-400 font-bold">{room.settings.botCount} BOTS</span>
+                  <span className="text-sky-400 font-bold">{room.settings.botCount} BOTS</span>
                 </div>
                 <input
                   type="range"
                   min="0"
-                  max={Math.max(0, 15 - playersList.length)}
-                  value={room.settings.botCount}
-                  disabled={!isHost}
+                  max={maxBotsAllowed}
+                  value={Math.min(room.settings.botCount, maxBotsAllowed)}
+                  disabled={!isHost || isCountdownActive}
                   onChange={(e) => handleBotChange(parseInt(e.target.value))}
                   className="w-full accent-amber-500 cursor-pointer"
                 />
                 <span className="text-[10px] text-neutral-500 font-mono mt-0.5 block">
-                  Fills unassigned slots up to 15 total active operators
+                  Fills unassigned slots up to {room.settings.maxPlayers || 15} total active operators
                 </span>
               </div>
             </div>
           </div>
         </main>
+
+        {/* 5-SECOND BACKGROUND ASSET PRELOAD COUNTDOWN BAR */}
+        {isCountdownActive && (
+          <div className="relative z-10 mb-2 px-4 py-2 rounded-2xl bg-amber-500/15 border border-amber-400/50 flex items-center gap-4 shrink-0">
+            <div className="w-4 h-4 rounded-full border-2 border-amber-400 border-t-transparent animate-spin shrink-0" />
+            <div className="flex-1 flex flex-col gap-1">
+              <div className="flex items-center justify-between text-xs font-mono font-bold text-amber-200">
+                <span>PRELOADING 3D ARENA &amp; SOLDIER MODELS IN BACKGROUND...</span>
+                <span className="text-amber-400 tabular-nums">DEPLOYING IN {countdownSecDisplay}S</span>
+              </div>
+              <div className="w-full h-1.5 rounded-full bg-black/60 overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-amber-500 to-emerald-400 transition-[width] duration-100"
+                  style={{ width: `${countdownProgressPct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* BOTTOM ACTION BAR */}
         <footer className="relative z-10 flex items-center justify-between border-t border-white/5 pt-3 shrink-0">
@@ -397,26 +452,26 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
 
           {isHost ? (
             <div className="flex items-center gap-3">
-              {isPrivateReadyBlocked && (
+              {isPrivateReadyBlocked && !isCountdownActive && (
                 <span className="text-[11px] font-mono text-amber-300">
                   Waiting on {unreadyCount} unready {unreadyCount === 1 ? 'operator' : 'operators'}
                 </span>
               )}
               <button
                 type="button"
-                disabled={isPrivateReadyBlocked}
+                disabled={isPrivateReadyBlocked || isCountdownActive}
                 onClick={() => {
                   soundEngine.playUIClick();
                   onStartMatch();
                 }}
                 className={`py-3 px-8 rounded-2xl font-black text-sm tracking-wider uppercase transition flex items-center gap-2 active:scale-95 touch-manipulation whitespace-nowrap ${
-                  isPrivateReadyBlocked
-                    ? 'bg-neutral-800 text-neutral-500 cursor-not-allowed border border-white/10'
+                  isPrivateReadyBlocked || isCountdownActive
+                    ? 'bg-neutral-800 text-neutral-400 cursor-not-allowed border border-white/10'
                     : 'bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:from-amber-400 hover:to-amber-300 text-black shadow-[0_0_25px_rgba(245,158,11,0.35)]'
                 }`}
               >
                 <Play className="w-4 h-4 fill-current" />
-                <span>COMMENCE OPERATION</span>
+                <span>{isCountdownActive ? `PREPARING FIELD (${countdownSecDisplay}s)...` : 'COMMENCE OPERATION'}</span>
               </button>
             </div>
           ) : (
@@ -424,6 +479,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               {onToggleReady && (
                 <button
                   type="button"
+                  disabled={isCountdownActive}
                   onClick={() => {
                     soundEngine.playUIClick();
                     onToggleReady();
@@ -437,8 +493,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                   {isMyReady ? 'READY FOR DEPLOY' : 'MARK READY'}
                 </button>
               )}
-              <div className="py-2.5 px-5 rounded-2xl bg-white/[0.04] text-neutral-400 font-bold text-xs font-mono uppercase tracking-widest border border-white/5 whitespace-nowrap">
-                AWAITING SQUAD LEADER...
+              <div className="py-2.5 px-5 rounded-2xl bg-white/[0.04] text-neutral-300 font-bold text-xs font-mono uppercase tracking-widest border border-white/5 whitespace-nowrap">
+                {isCountdownActive ? `DEPLOYING IN ${countdownSecDisplay}S...` : 'AWAITING SQUAD LEADER...'}
               </div>
             </div>
           )}

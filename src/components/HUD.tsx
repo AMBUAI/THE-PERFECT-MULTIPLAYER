@@ -1039,14 +1039,14 @@ export const HUD: React.FC<HUDProps> = ({
           <button
             type="button"
             onClick={onJump}
-            className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-neutral-950/70 backdrop-blur-md border border-white/15 hover:border-amber-400/50 text-white font-mono font-bold text-[9px] sm:text-[11px] flex items-center justify-center active:scale-95 shadow-xl transition touch-manipulation"
+            className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-neutral-950/70 backdrop-blur-md border border-white/15 hover:border-amber-400/50 text-white font-mono font-bold text-[10px] sm:text-[11px] flex items-center justify-center active:scale-95 shadow-xl transition touch-manipulation"
           >
             JUMP
           </button>
           <button
             type="button"
             onClick={onCrouch}
-            className={`w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl border font-mono font-bold text-[8px] sm:text-[11px] flex items-center justify-center active:scale-95 shadow-xl transition touch-manipulation ${
+            className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl border font-mono font-bold text-[9px] sm:text-[11px] flex items-center justify-center active:scale-95 shadow-xl transition touch-manipulation ${
               playerState?.isCrouching
                 ? 'bg-amber-500 text-black border-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.4)]'
                 : 'bg-neutral-950/70 backdrop-blur-md border-white/15 text-white hover:border-neutral-500'
@@ -1057,7 +1057,7 @@ export const HUD: React.FC<HUDProps> = ({
           <button
             type="button"
             onClick={onProne}
-            className={`w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl border font-mono font-bold text-[9px] sm:text-[11px] flex items-center justify-center active:scale-95 shadow-xl transition touch-manipulation ${
+            className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl border font-mono font-bold text-[10px] sm:text-[11px] flex items-center justify-center active:scale-95 shadow-xl transition touch-manipulation ${
               playerState?.isProne
                 ? 'bg-amber-500 text-black border-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.4)]'
                 : 'bg-neutral-950/70 backdrop-blur-md border-white/15 text-white hover:border-neutral-500'
@@ -1091,11 +1091,11 @@ export const HUD: React.FC<HUDProps> = ({
         onTouchStart={(e) => e.stopPropagation()}
       >
         {/* Tactical Actions 2x2 Grid (Camera, Medkit, Food/Drink, Grenade) */}
-        <div className="grid grid-cols-2 gap-1 sm:gap-1.5">
+        <div className="grid grid-cols-2 gap-1.5">
           <button
             type="button"
             onClick={onToggleCamera}
-            className={`w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl backdrop-blur-md border font-mono font-bold text-[8px] sm:text-[9px] flex flex-col items-center justify-center gap-0.5 shadow-xl active:scale-95 transition touch-manipulation ${
+            className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl backdrop-blur-md border font-mono font-bold text-[8px] sm:text-[9px] flex flex-col items-center justify-center gap-0.5 shadow-xl active:scale-95 transition touch-manipulation ${
               isThirdPerson
                 ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.35)]'
                 : 'bg-neutral-950/70 border-white/15 hover:border-amber-400/60 text-neutral-300 hover:text-white'
@@ -1109,7 +1109,7 @@ export const HUD: React.FC<HUDProps> = ({
           <button
             type="button"
             onClick={onMedkit}
-            className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-neutral-950/70 backdrop-blur-md border border-white/15 hover:border-emerald-400/60 text-emerald-400 font-bold text-[8px] sm:text-[9px] font-mono flex flex-col items-center justify-center shadow-xl active:scale-95 transition touch-manipulation"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-neutral-950/70 backdrop-blur-md border border-white/15 hover:border-emerald-400/60 text-emerald-400 font-bold text-[8px] sm:text-[9px] font-mono flex flex-col items-center justify-center shadow-xl active:scale-95 transition touch-manipulation"
             title="Use Medkit [H]"
           >
             <span className="leading-none">MED</span>
@@ -1120,7 +1120,7 @@ export const HUD: React.FC<HUDProps> = ({
             type="button"
             onClick={() => onFood?.()}
             disabled={foodCount <= 0}
-            className={`w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl backdrop-blur-md border font-bold text-[7px] sm:text-[8px] font-mono flex flex-col items-center justify-center shadow-xl active:scale-95 transition touch-manipulation ${
+            className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl backdrop-blur-md border font-bold text-[8px] font-mono flex flex-col items-center justify-center shadow-xl active:scale-95 transition touch-manipulation ${
               foodCount > 0
                 ? nextFoodDef?.category === 'drink'
                   ? 'bg-neutral-950/70 border-white/15 hover:border-cyan-400/60 text-cyan-300'
@@ -1140,7 +1140,7 @@ export const HUD: React.FC<HUDProps> = ({
             <button
               type="button"
               onClick={onGrenade}
-              className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-neutral-950/70 backdrop-blur-md border border-white/15 hover:border-amber-400/60 text-amber-400 font-bold text-[8px] sm:text-[9px] font-mono flex flex-col items-center justify-center shadow-xl active:scale-95 transition touch-manipulation"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-neutral-950/70 backdrop-blur-md border border-white/15 hover:border-amber-400/60 text-amber-400 font-bold text-[8px] sm:text-[9px] font-mono flex flex-col items-center justify-center shadow-xl active:scale-95 transition touch-manipulation"
               title={`Throw ${THROWABLE_LABELS[selectedThrowableType]} [G] · Cycle [Q]`}
             >
               <span className="leading-none">{THROWABLE_LABELS[selectedThrowableType]}</span>
@@ -1150,7 +1150,7 @@ export const HUD: React.FC<HUDProps> = ({
               <button
                 type="button"
                 onClick={onCycleThrowableType}
-                className="w-8 sm:w-10 py-0.5 rounded-lg bg-neutral-900/90 border border-white/10 hover:border-amber-400/60 text-[7px] font-mono font-bold text-neutral-300 leading-none text-center touch-manipulation"
+                className="w-9 sm:w-10 py-0.5 rounded-lg bg-neutral-900/90 border border-white/10 hover:border-amber-400/60 text-[7px] font-mono font-bold text-neutral-300 leading-none text-center touch-manipulation"
                 title="Cycle Throwable Type [Q]"
               >
                 [Q]

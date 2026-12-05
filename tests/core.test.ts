@@ -614,5 +614,90 @@ test('CharacterRenderer resolves animation state machine priorities cleanly', ()
   assert.equal(CharacterRenderer.resolveAnimState(1.2, false, { isProne: true, isJumping: true }), 'prone');
 });
 
+test('crouch_alert model file and manifest references are removed cleanly', async () => {
+  await assert.rejects(
+    fs.access(path.join(process.cwd(), 'public/models/characters/soldier_crouched_alert_anim.glb'))
+  );
+  assert.equal(
+    MIXAMO_ANIMATION_REGISTRY.some((entry) => entry.id === 'crouch_alert'),
+    false
+  );
+});
+
+test('GameRoomManager supports initialSettings, initialMapVote, named lobby bots, room preview, and 5s countdown', async () => {
+  const { manager, cleanup } = await createTempEnv();
+  try {
+    const wsHost = createMockSocket();
+    const hostProfile = makeProfile({ id: 'host_cfg_1', publicCode: 'HCFG0001', nickname: 'HostCmd' });
+
+    manager.handleMessage(
+      wsHost as unknown as WebSocket,
+      JSON.stringify({
+        type: 'join_lobby',
+        profile: hostProfile,
+        initialSettings: { durationSeconds: 420, botCount: 14 },
+        initialMapVote: 'desert_outpost',
+      })
+    );
+
+    const joinedHost = wsHost.sent.find((m) => m.type === 'joined_room');
+    assert.ok(joinedHost && joinedHost.type === 'joined_room');
+    assert.equal(joinedHost.room.settings.durationSeconds, 420);
+    assert.equal(joinedHost.room.settings.botCount, 14);
+    assert.equal(joinedHost.room.selectedMap, 'desert_outpost');
+
+    const lobbyBots = Object.values(joinedHost.room.players).filter((p) => p.isBot);
+    assert.equal(lobbyBots.length, 14);
+    assert.ok(lobbyBots.every((b) => typeof b.nickname === 'string' && b.nickname.length > 0));
+
+    const preview = manager.getRoomPreviewByCode(joinedHost.room.roomCode);
+    assert.ok(preview);
+    assert.equal(preview.humanCount, 1);
+    assert.equal(preview.botCount, 14);
+    assert.equal(preview.selectedMap, 'desert_outpost');
+
+    // Guest joins a 14-bot room with custom initialMapVote -> displaces 1 bot cleanly
+    const wsGuest = createMockSocket();
+    const guestProfile = makeProfile({ id: 'guest_cfg_1', publicCode: 'GCFG0001', nickname: 'GuestTwo' });
+    manager.handleMessage(
+      wsGuest as unknown as WebSocket,
+      JSON.stringify({
+        type: 'join_lobby',
+        roomCode: joinedHost.room.roomCode,
+        profile: guestProfile,
+        initialMapVote: 'warehouse',
+      })
+    );
+
+    const joinedGuest = wsGuest.sent.find((m) => m.type === 'joined_room');
+    assert.ok(joinedGuest && joinedGuest.type === 'joined_room');
+    assert.equal(joinedGuest.room.mapVotes['guest_cfg_1'], 'warehouse');
+    const postJoinPlayers = Object.values(joinedGuest.room.players);
+    assert.equal(postJoinPlayers.filter((p) => !p.isBot).length, 2);
+    assert.equal(postJoinPlayers.filter((p) => p.isBot).length, 13);
+
+    // Guest marks ready -> Host initiates 5-second countdown
+    manager.handleMessage(wsGuest as unknown as WebSocket, JSON.stringify({ type: 'toggle_ready' }));
+    wsHost.sent.length = 0;
+    wsGuest.sent.length = 0;
+    manager.handleMessage(wsHost as unknown as WebSocket, JSON.stringify({ type: 'start_countdown' }));
+
+    const hostCountdown = wsHost.sent.find((m) => m.type === 'match_countdown');
+    const guestCountdown = wsGuest.sent.find((m) => m.type === 'match_countdown');
+    assert.ok(hostCountdown && hostCountdown.type === 'match_countdown');
+    assert.ok(guestCountdown && guestCountdown.type === 'match_countdown');
+    assert.ok(hostCountdown.countdownEndsAt > Date.now());
+
+    // Unreadying cancels active countdown cleanly
+    wsHost.sent.length = 0;
+    manager.handleMessage(wsGuest as unknown as WebSocket, JSON.stringify({ type: 'toggle_ready' }));
+    const canceledUpdate = wsHost.sent.find((m) => m.type === 'lobby_update');
+    assert.ok(canceledUpdate && canceledUpdate.type === 'lobby_update');
+    assert.equal(canceledUpdate.room.countdownEndsAt, undefined);
+  } finally {
+    await cleanup();
+  }
+});
+
 
 

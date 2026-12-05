@@ -101,6 +101,20 @@ app.get('/api/rooms', (_req, res) => {
   });
 });
 
+app.get('/api/rooms/:code', (req, res) => {
+  const rawCode = typeof req.params.code === 'string' ? req.params.code.trim().toUpperCase() : '';
+  if (!/^[A-Z0-9]{4,6}$/.test(rawCode)) {
+    res.status(400).json({ error: 'Invalid room code format (expected 5 alphanumeric characters)' });
+    return;
+  }
+  const preview = roomManager.getRoomPreviewByCode(rawCode);
+  if (!preview) {
+    res.status(404).json({ error: 'Room not found or match closed' });
+    return;
+  }
+  res.json({ exists: true, ...preview });
+});
+
 app.post('/api/players/upsert', (req, res) => {
   const bearerToken = extractBearerToken(req);
   const result = roomManager.upsertPlayerProfile(req.body || {}, bearerToken);

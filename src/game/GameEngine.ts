@@ -28,6 +28,7 @@ import {
   getWalkableSupportY,
   raycastLayoutDistance,
   MapLayoutSpec,
+  SolidBoxCollider,
 } from '../../shared/mapLayouts.ts';
 import { MapBuilder } from './MapBuilder.ts';
 import { ProceduralTextures } from './ProceduralTextures.ts';
@@ -97,7 +98,31 @@ const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
 const _v4 = new THREE.Vector3();
+const _v5 = new THREE.Vector3();
+const _v6 = new THREE.Vector3();
+const _v7 = new THREE.Vector3();
+const _c1 = new THREE.Color();
 const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+let activePreloadPromise: Promise<void> | null = null;
+
+/**
+ * Warms core character, weapon, and prop 3D GLB assets in the background
+ * (used during the 5-second lobby countdown and practice entry so deployment is instant).
+ */
+export function preloadMatchAssets(): Promise<void> {
+  if (activePreloadPromise) return activePreloadPromise;
+  activePreloadPromise = Promise.allSettled([
+    loadSoldierModelTemplate(),
+    ...Object.keys(GLB_WEAPON_CONFIGS).map((id) => loadGlbWeaponTemplate(id)),
+    preloadAllPropModels(),
+  ])
+    .then(() => undefined)
+    .finally(() => {
+      activePreloadPromise = null;
+    });
+  return activePreloadPromise;
+}
 
 export interface EngineCallbacks {
   onSendInput: (input: PlayerInput) => void;
@@ -356,12 +381,22 @@ export class GameEngine {
   private currentMapId: MapId = 'military_base';
   private currentDestructibles: DestructibleObjectState[] = [];
   private currentChests: Record<string, BunkerChestState> = {};
+  private cachedDynColliders: SolidBoxCollider[] = [];
+  private dynCollidersDirty: boolean = true;
   private destructibleMeshes = new Map<string, THREE.Object3D>();
   private lootMeshes = new Map<string, THREE.Object3D>();
   private chestMeshes = new Map<string, THREE.Object3D>();
   private bunkerMesh?: THREE.Group;
   private bunkerTargetDoorY: number = 2.2;
   private lastBunkerOpen: boolean = false;
+
+  private getDynColliders(): SolidBoxCollider[] {
+    if (this.dynCollidersDirty) {
+      this.cachedDynColliders = buildDynamicColliders(this.currentDestructibles, this.currentChests);
+      this.dynCollidersDirty = false;
+    }
+    return this.cachedDynColliders;
+  }
 
   // Raycasting for interactions
   private raycaster = new THREE.Raycaster();
@@ -388,12 +423,16 @@ export class GameEngine {
 
     const graphicsPreset = (localStorage.getItem('tpm_graphics_preset') || 'high').toLowerCase();
     const isLowPreset = graphicsPreset === 'low';
+    const deviceMem = (navigator as unknown as { deviceMemory?: number }).deviceMemory;
+    const isLowMemMobile = typeof deviceMem === 'number' && deviceMem <= 4;
     const dprCap = this.isSoftwareGl
       ? 1
       : isLowPreset
       ? 1
       : this.isMobile
-      ? 1.5
+      ? isLowMemMobile
+        ? 1
+        : 1.15
       : graphicsPreset === 'medium'
       ? 1.5
       : 2;
@@ -410,7 +449,8 @@ export class GameEngine {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     // Sharpen grazing-angle floor, asphalt, and dirt track textures
-    const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
+    const rawMaxAniso = this.renderer.capabilities.getMaxAnisotropy();
+    const maxAniso = this.isMobile ? Math.min(2, rawMaxAniso) : rawMaxAniso;
     ProceduralTextures.applyAnisotropy(maxAniso);
     setSoldierTextureAnisotropy(maxAniso);
     setPropTextureAnisotropy(maxAniso);
@@ -427,7 +467,7 @@ export class GameEngine {
     this.container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(75, width / height, 0.05, 500);
+    this.camera = new THREE.PerspectiveCamera(75, width / height, 0.05, this.isMobile ? 220 : 500);
     this.scene.add(this.camera);
 
     // Studio IBL Environment Reflection (for crisp metalness & lenses)
@@ -448,14 +488,14 @@ export class GameEngine {
     this.sunLight = new THREE.DirectionalLight(0xfff2d8, 1.85);
     this.sunLight.position.set(45, 85, 35);
     this.sunLight.castShadow = !this.isSoftwareGl && !isLowPreset;
-    const shadowSize = this.isMobile || graphicsPreset === 'medium' ? 1024 : 2048;
+    const shadowSize = this.isMobile ? 512 : graphicsPreset === 'medium' ? 1024 : 2048;
     this.sunLight.shadow.mapSize.width = shadowSize;
     this.sunLight.shadow.mapSize.height = shadowSize;
     this.sunLight.shadow.camera.near = 10;
     this.sunLight.shadow.camera.far = 220;
     this.sunLight.shadow.bias = -0.0004;
     this.sunLight.shadow.normalBias = 0.02;
-    this.sunLight.shadow.radius = 2.4;
+    this.sunLight.shadow.radius = this.isMobile ? 1.5 : 2.4;
     const d = 62;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
@@ -464,7 +504,7 @@ export class GameEngine {
     this.scene.add(this.sunLight);
 
     // Lightweight Post-Processing (HDR Selective Bloom + ACESFilmic Output + Subtle Vignette)
-    if (!this.isSoftwareGl && !isLowPreset) {
+    if (!this.isSoftwareGl && !isLowPreset && !this.isMobile) {
       const pr = this.renderer.getPixelRatio();
       this.composerTarget = new THREE.WebGLRenderTarget(
         Math.max(1, Math.floor(width * pr)),
@@ -654,6 +694,7 @@ export class GameEngine {
     this.lootMeshes = built.lootMeshes;
     this.currentDestructibles = destructibles;
     this.currentChests = bunker?.chests ? { ...bunker.chests } : {};
+    this.dynCollidersDirty = true;
     this.bunkerMesh = built.bunkerMesh;
     this.bunkerTargetDoorY = bunker?.isOpen ? 6.4 : 2.2;
     this.lastBunkerOpen = !!bunker?.isOpen;
@@ -858,7 +899,7 @@ export class GameEngine {
     loadWoodenMilitaryCrateTemplate().then((tpl) => {
       if (!tpl || this.isDisposed || !this.scene) return;
       this.upgradeLoadedChestsAndLoot(true, false);
-      if (MapBuilder.upgradeCoverCrates(this.scene)) {
+      if (!this.isMobile && MapBuilder.upgradeCoverCrates(this.scene)) {
         this.scheduleCollisionRebuild();
       }
     });
@@ -907,14 +948,14 @@ export class GameEngine {
 
     loadWoodenPalletTemplate().then((tpl) => {
       if (!tpl || this.isDisposed || !this.scene) return;
-      if (MapBuilder.upgradePalletStacks(this.scene)) {
+      if (!this.isMobile && MapBuilder.upgradePalletStacks(this.scene)) {
         this.scheduleCollisionRebuild();
       }
     });
 
     loadTireStackTemplate().then((tpl) => {
       if (!tpl || this.isDisposed || !this.scene) return;
-      if (MapBuilder.upgradeTireStacks(this.scene)) {
+      if (!this.isMobile && MapBuilder.upgradeTireStacks(this.scene)) {
         this.scheduleCollisionRebuild();
       }
     });
@@ -1166,7 +1207,7 @@ export class GameEngine {
             this.velocity.set(0, 0, 0);
           } else if (distSq > 0.04) {
             const layout = getMapLayout(this.currentMapId, !!bunker?.isOpen || this.lastBunkerOpen);
-            const dynColliders = buildDynamicColliders(this.currentDestructibles, this.currentChests);
+            const dynColliders = this.getDynColliders();
             const lerpedX = THREE.MathUtils.lerp(this.predictedPos.x, p.x, 0.2);
             const lerpedZ = THREE.MathUtils.lerp(this.predictedPos.z, p.z, 0.2);
             const pHeight = this.inputState.isProne ? 0.55 : this.inputState.isCrouching ? 1.15 : 1.75;
@@ -1314,6 +1355,10 @@ export class GameEngine {
         }
         if (wasOpen !== undefined && wasOpen !== !!d.isOpen) {
           soundEngine.playDoorToggle(!!d.isOpen);
+          this.dynCollidersDirty = true;
+        }
+        if (!!mesh.userData.wasDestroyed !== !!d.destroyed) {
+          this.dynCollidersDirty = true;
         }
         mesh.userData.lastIsOpen = !!d.isOpen;
         mesh.userData.lastHealth = d.health;
@@ -1328,13 +1373,16 @@ export class GameEngine {
         const wasDestroyed = !!mesh.userData.wasDestroyed;
         if (intactGroup) intactGroup.visible = !d.destroyed;
         if (rubbleGroup) rubbleGroup.visible = !!d.destroyed;
+        if (d.destroyed && !wasDestroyed) {
+          this.dynCollidersDirty = true;
+        }
         if (d.destroyed && !wasDestroyed && mesh.userData.lastHealth !== undefined) {
           soundEngine.playGlassShatter();
           if (!this.isSoftwareGl) {
             for (let i = 0; i < 4; i++) {
               this.spawnDustPuff(
-                new THREE.Vector3(d.x + (Math.random() - 0.5) * 1.4, d.y + 0.6, d.z),
-                new THREE.Vector3((Math.random() - 0.5) * 1.6, 0.8 + Math.random(), (Math.random() - 0.5) * 1.6),
+                _v5.set(d.x + (Math.random() - 0.5) * 1.4, d.y + 0.6, d.z),
+                _v6.set((Math.random() - 0.5) * 1.6, 0.8 + Math.random(), (Math.random() - 0.5) * 1.6),
                 0.15,
                 0.55,
                 0.4,
@@ -1360,18 +1408,25 @@ export class GameEngine {
 
       const prevHp = mesh.userData.lastHealth as number | undefined;
       const wasDestroyed = !!mesh.userData.wasDestroyed;
+      if (!!d.destroyed !== wasDestroyed) {
+        this.dynCollidersDirty = true;
+      }
 
       if (d.destroyed) {
         if (intactGroup) intactGroup.visible = false;
         if (rubbleGroup) rubbleGroup.visible = true;
 
         if (!wasDestroyed && prevHp !== undefined) {
-          const origin = new THREE.Vector3(d.x, d.y + 0.75, d.z);
+          const origin = _v7.set(d.x, d.y + 0.75, d.z);
           const puffCount = d.type === 'barrel' ? 5 : 3;
           for (let i = 0; i < puffCount; i++) {
             this.spawnDustPuff(
-              origin.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.6, Math.random() * 0.4, (Math.random() - 0.5) * 0.6)),
-              new THREE.Vector3((Math.random() - 0.5) * 2.2, 1.4 + Math.random() * 1.6, (Math.random() - 0.5) * 2.2),
+              _v5.set(
+                origin.x + (Math.random() - 0.5) * 0.6,
+                origin.y + Math.random() * 0.4,
+                origin.z + (Math.random() - 0.5) * 0.6
+              ),
+              _v6.set((Math.random() - 0.5) * 2.2, 1.4 + Math.random() * 1.6, (Math.random() - 0.5) * 2.2),
               d.type === 'barrel' ? 0.55 : 0.35,
               d.type === 'barrel' ? 2.6 : 1.4,
               d.type === 'barrel' ? 0.65 : 0.45,
@@ -1393,9 +1448,9 @@ export class GameEngine {
         if (primaryMat) {
           primaryMat.color.setHex(baseHex);
           if (ratio <= 0.33) {
-            primaryMat.color.lerp(new THREE.Color(0x161210), 0.55);
+            primaryMat.color.lerp(_c1.setHex(0x161210), 0.55);
           } else if (ratio <= 0.66) {
-            primaryMat.color.lerp(new THREE.Color(0x2a2018), 0.3);
+            primaryMat.color.lerp(_c1.setHex(0x2a2018), 0.3);
           }
         }
         if (plank1 && plank2) {
@@ -1415,8 +1470,8 @@ export class GameEngine {
 
         if (prevHp !== undefined && d.health < prevHp && !this.isSoftwareGl) {
           this.spawnDustPuff(
-            new THREE.Vector3(d.x, d.y + 0.7, d.z),
-            new THREE.Vector3((Math.random() - 0.5) * 0.8, 0.9, (Math.random() - 0.5) * 0.8),
+            _v5.set(d.x, d.y + 0.7, d.z),
+            _v6.set((Math.random() - 0.5) * 0.8, 0.9, (Math.random() - 0.5) * 0.8),
             0.22,
             0.75,
             0.35,
@@ -1494,9 +1549,14 @@ export class GameEngine {
             this.interactables.push(chestGroup);
             this.colliders.push(builtChest.collider);
             this.chestMeshes.set(chestId, chestGroup);
+            this.dynCollidersDirty = true;
           }
 
           if (chestGroup) {
+            const prevOpen = !!(chestGroup as any).chestData?.isOpen;
+            if (prevOpen !== !!chest.isOpen) {
+              this.dynCollidersDirty = true;
+            }
             (chestGroup as any).chestData = chest;
             this.chestMeshes.set(chestId, chestGroup);
             const lidPivot = chestGroup.getObjectByName('lid_pivot');
@@ -1559,11 +1619,10 @@ export class GameEngine {
 
     // Subtle Muzzle Smoke Wisp
     if (!this.isSoftwareGl && this.activeDustPuffs.length < 36) {
-      const muzzlePos = new THREE.Vector3();
-      this.muzzleFlashMesh.getWorldPosition(muzzlePos);
+      this.muzzleFlashMesh.getWorldPosition(_v5);
       this.spawnDustPuff(
-        muzzlePos,
-        new THREE.Vector3(0, 0.35, 0),
+        _v5,
+        _v6.set(0, 0.35, 0),
         0.1,
         0.34,
         0.22,
@@ -1661,7 +1720,7 @@ export class GameEngine {
     this.activeDustPuffs.push({
       sprite,
       mat,
-      vel,
+      vel: vel.clone(),
       life: maxLife,
       maxLife,
       startScale,
@@ -1671,12 +1730,20 @@ export class GameEngine {
   }
 
   private spawnExplosionEffect(center: THREE.Vector3, radiusScale: number = 1.0) {
-    const puffCount = this.isSoftwareGl ? 3 : 6;
+    const puffCount = this.isSoftwareGl || this.isMobile ? 3 : 6;
     for (let i = 0; i < puffCount; i++) {
       const isCore = i < 2;
       this.spawnDustPuff(
-        center.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.7, Math.random() * 0.4, (Math.random() - 0.5) * 0.7)),
-        new THREE.Vector3((Math.random() - 0.5) * 2.8 * radiusScale, (1.6 + Math.random() * 1.8) * radiusScale, (Math.random() - 0.5) * 2.8 * radiusScale),
+        _v5.set(
+          center.x + (Math.random() - 0.5) * 0.7,
+          center.y + Math.random() * 0.4,
+          center.z + (Math.random() - 0.5) * 0.7
+        ),
+        _v6.set(
+          (Math.random() - 0.5) * 2.8 * radiusScale,
+          (1.6 + Math.random() * 1.8) * radiusScale,
+          (Math.random() - 0.5) * 2.8 * radiusScale
+        ),
         (isCore ? 0.65 : 0.45) * radiusScale,
         (isCore ? 2.9 : 2.1) * radiusScale,
         isCore ? 0.85 : 0.58,
@@ -1685,7 +1752,7 @@ export class GameEngine {
       );
     }
 
-    const sparkCount = this.isSoftwareGl ? 4 : 10;
+    const sparkCount = this.isSoftwareGl ? 4 : this.isMobile ? 6 : 10;
     for (let i = 0; i < sparkCount; i++) {
       const sparkMat = new THREE.MeshBasicMaterial({
         color: new THREE.Color(i % 2 === 0 ? 0xffdd77 : 0xff7722).multiplyScalar(2.2),
@@ -1876,7 +1943,7 @@ export class GameEngine {
         isMetallic = (matSample as THREE.MeshStandardMaterial).metalness >= 0.45;
       }
 
-      const sparkCount = this.isSoftwareGl ? 3 : isMetallic ? 9 : 4;
+      const sparkCount = this.isSoftwareGl ? 3 : isMetallic ? (this.isMobile ? 5 : 9) : 4;
       for (let i = 0; i < sparkCount; i++) {
         const sparkMat = new THREE.MeshBasicMaterial({
           color: new THREE.Color(isMetallic ? (i % 2 === 0 ? 0xfff3b0 : 0xffaa22) : 0xff9933).multiplyScalar(
@@ -1895,29 +1962,29 @@ export class GameEngine {
           .clone()
           .multiplyScalar((2.4 + Math.random() * 4.5) * speedBoost)
           .add(
-            new THREE.Vector3(
+            _v5.set(
               (Math.random() - 0.5) * 4.5 * speedBoost,
               Math.random() * 3.0 * speedBoost,
               (Math.random() - 0.5) * 4.5 * speedBoost
             )
           );
-        spark.lookAt(spark.position.clone().add(vel));
+        spark.lookAt(_v6.copy(spark.position).add(vel));
         this.scene.add(spark);
         this.activeSparks.push({ mesh: spark, vel, life: isMetallic ? 0.28 : 0.16, maxLife: isMetallic ? 0.28 : 0.16 });
       }
 
       // Expanding volumetric dust puffs on concrete, walls, wood & dusty ground impacts
       if (!isMetallic) {
-        const puffCount = this.isSoftwareGl ? 2 : 3;
+        const puffCount = this.isSoftwareGl || this.isMobile ? 2 : 3;
         for (let p = 0; p < puffCount; p++) {
-          const puffPos = hitPoint.clone().addScaledVector(normal, 0.08 + p * 0.04);
-          const puffVel = normal
-            .clone()
+          _v5.copy(hitPoint).addScaledVector(normal, 0.08 + p * 0.04);
+          _v6
+            .copy(normal)
             .multiplyScalar(0.75 + Math.random() * 0.8)
-            .add(new THREE.Vector3((Math.random() - 0.5) * 0.9, 0.4 + Math.random() * 0.7, (Math.random() - 0.5) * 0.9));
+            .add(_v7.set((Math.random() - 0.5) * 0.9, 0.4 + Math.random() * 0.7, (Math.random() - 0.5) * 0.9));
           this.spawnDustPuff(
-            puffPos,
-            puffVel,
+            _v5,
+            _v6,
             0.18 + Math.random() * 0.08,
             0.68 + Math.random() * 0.28,
             0.52,
@@ -2220,7 +2287,7 @@ export class GameEngine {
     const width = this.container.clientWidth || window.innerWidth;
     const height = this.container.clientHeight || window.innerHeight;
     const layout = getMapLayout(this.currentMapId, this.lastBunkerOpen);
-    const dynColliders = buildDynamicColliders(this.currentDestructibles, this.currentChests);
+    const dynColliders = this.getDynColliders();
     const eyeY = this.predictedPos.y + this.currentEyeHeight;
     const forward = _v1.set(0, 0, -1).applyQuaternion(this.camera.quaternion);
 
@@ -2759,7 +2826,7 @@ export class GameEngine {
       this.onLadder = false;
     }
 
-    const dynColliders = buildDynamicColliders(this.currentDestructibles, this.currentChests);
+    const dynColliders = this.getDynColliders();
     const playerHeight = this.inputState.isProne ? 0.55 : this.inputState.isCrouching || this.isSliding ? 1.15 : 1.75;
 
     if (this.onLadder && nearbyLadder) {
@@ -3248,8 +3315,8 @@ export class GameEngine {
         const oz = pos.z + Math.sin(angle) * rad;
         if (entry.kind === 'smoke') {
           this.spawnDustPuff(
-            new THREE.Vector3(ox, pos.y + 0.6 + Math.random() * 1.4, oz),
-            new THREE.Vector3((Math.random() - 0.5) * 0.45, 0.35 + Math.random() * 0.35, (Math.random() - 0.5) * 0.45),
+            _v5.set(ox, pos.y + 0.6 + Math.random() * 1.4, oz),
+            _v6.set((Math.random() - 0.5) * 0.45, 0.35 + Math.random() * 0.35, (Math.random() - 0.5) * 0.45),
             1.4,
             3.2,
             0.78,
@@ -3258,8 +3325,8 @@ export class GameEngine {
           );
         } else {
           this.spawnDustPuff(
-            new THREE.Vector3(ox, pos.y + 0.25, oz),
-            new THREE.Vector3((Math.random() - 0.5) * 0.4, 1.1 + Math.random() * 0.8, (Math.random() - 0.5) * 0.4),
+            _v5.set(ox, pos.y + 0.25, oz),
+            _v6.set((Math.random() - 0.5) * 0.4, 1.1 + Math.random() * 0.8, (Math.random() - 0.5) * 0.4),
             0.42,
             1.25,
             0.72,
@@ -3373,8 +3440,8 @@ export class GameEngine {
           soundEngine.playSmokeHiss();
           for (let k = 0; k < 6; k++) {
             this.spawnDustPuff(
-              gr.target.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.8, 0.5 + Math.random(), (Math.random() - 0.5) * 1.8)),
-              new THREE.Vector3((Math.random() - 0.5) * 1.2, 0.65, (Math.random() - 0.5) * 1.2),
+              _v5.set(gr.target.x + (Math.random() - 0.5) * 1.8, gr.target.y + 0.5 + Math.random(), gr.target.z + (Math.random() - 0.5) * 1.8),
+              _v6.set((Math.random() - 0.5) * 1.2, 0.65, (Math.random() - 0.5) * 1.2),
               1.1,
               3.4,
               0.85,
@@ -3386,8 +3453,8 @@ export class GameEngine {
           soundEngine.playSpatialExplosion(0.55, this.predictedPos, this.yaw, gr.target);
           for (let k = 0; k < 5; k++) {
             this.spawnDustPuff(
-              gr.target.clone(),
-              new THREE.Vector3((Math.random() - 0.5) * 4, 1.5 + Math.random() * 2, (Math.random() - 0.5) * 4),
+              gr.target,
+              _v6.set((Math.random() - 0.5) * 4, 1.5 + Math.random() * 2, (Math.random() - 0.5) * 4),
               0.5,
               2.6,
               0.92,
@@ -3399,8 +3466,8 @@ export class GameEngine {
           soundEngine.playSpatialExplosion(0.65, this.predictedPos, this.yaw, gr.target);
           for (let k = 0; k < 6; k++) {
             this.spawnDustPuff(
-              gr.target.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.6, 0.25, (Math.random() - 0.5) * 1.6)),
-              new THREE.Vector3((Math.random() - 0.5) * 1.6, 1.8, (Math.random() - 0.5) * 1.6),
+              _v5.set(gr.target.x + (Math.random() - 0.5) * 1.6, gr.target.y + 0.25, gr.target.z + (Math.random() - 0.5) * 1.6),
+              _v6.set((Math.random() - 0.5) * 1.6, 1.8, (Math.random() - 0.5) * 1.6),
               0.45,
               1.6,
               0.82,

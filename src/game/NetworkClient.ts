@@ -9,6 +9,7 @@ import {
   BunkerDoorState,
   MatchRankingRow,
   MapId,
+  MatchSettings,
   PlayerInput,
   LootRarity,
   WeaponOfferPrompt,
@@ -20,6 +21,7 @@ import { getWebSocketUrl } from './backendConfig.ts';
 export interface NetworkCallbacks {
   onJoinedRoom: (room: RoomState, yourId: string) => void;
   onLobbyUpdate: (room: RoomState) => void;
+  onMatchCountdown?: (countdownEndsAt: number, room: RoomState) => void;
   onMatchStarting: (mapId: MapId, room: RoomState) => void;
   onGameSnapshot: (
     players: PlayerNetworkState[],
@@ -232,7 +234,14 @@ export class NetworkClient {
     }
   }
 
-  public async joinLobby(profile: PlayerProfile, roomCode?: string) {
+  public async joinLobby(
+    profile: PlayerProfile,
+    roomCode?: string,
+    options?: {
+      initialSettings?: Partial<MatchSettings>;
+      initialMapVote?: MapId;
+    }
+  ) {
     this.pendingProfile = profile;
     if (!this.isWsOpen) {
       await this.connect();
@@ -245,6 +254,8 @@ export class NetworkClient {
       type: 'join_lobby',
       roomCode,
       profile,
+      initialSettings: options?.initialSettings,
+      initialMapVote: options?.initialMapVote,
     });
   }
 
@@ -306,6 +317,12 @@ export class NetworkClient {
     this.send({
       type: 'update_settings',
       settings,
+    });
+  }
+
+  public startCountdown() {
+    this.send({
+      type: 'start_countdown',
     });
   }
 
@@ -392,6 +409,9 @@ export class NetworkClient {
       }
       case 'lobby_update':
         this.callbacks.onLobbyUpdate(msg.room);
+        break;
+      case 'match_countdown':
+        this.callbacks.onMatchCountdown?.(msg.countdownEndsAt, msg.room);
         break;
       case 'match_starting':
         this.callbacks.onMatchStarting(msg.mapId, msg.room);

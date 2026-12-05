@@ -88,6 +88,7 @@ export interface ServerRoom {
   chestDefs: Map<string, ChestSpawnDef>;
   gameLoopInterval?: NodeJS.Timeout;
   matchTimerInterval?: NodeJS.Timeout;
+  countdownTimer?: NodeJS.Timeout;
   roomTimeouts: Set<NodeJS.Timeout>;
   createdAt: number;
   lastActivityAt: number;
@@ -810,6 +811,30 @@ export class GameRoomManager {
     return list;
   }
 
+  public getRoomPreviewByCode(codeRaw: string) {
+    const code = typeof codeRaw === 'string' ? codeRaw.trim().toUpperCase() : '';
+    if (!/^[A-Z0-9]{4,6}$/.test(code)) return null;
+    const room = this.findRoomByCode(code);
+    if (!room) return null;
+    const allPlayers = Array.from(room.players.values());
+    const humanCount = allPlayers.filter((p) => !p.state.isBot).length;
+    const botCount =
+      room.state.status === 'lobby' && !room.isQuickMatch
+        ? room.state.settings.botCount
+        : allPlayers.filter((p) => p.state.isBot).length;
+    return {
+      roomId: room.state.roomId,
+      roomCode: room.state.roomCode,
+      status: room.state.status,
+      selectedMap: room.state.selectedMap,
+      playerCount: allPlayers.length,
+      humanCount,
+      botCount,
+      maxPlayers: room.state.settings.maxPlayers,
+      roomMode: room.state.roomMode || (room.isQuickMatch ? 'quick' : 'private'),
+    };
+  }
+
   public upsertPlayerProfile(
     rawProfile: Partial<PlayerProfile>,
     bearerToken?: string
@@ -1133,7 +1158,7 @@ export class GameRoomManager {
             (r) =>
               r.isQuickMatch &&
               r.state.status === 'playing' &&
-              r.players.size < r.state.settings.maxPlayers
+              Array.from(r.players.values()).filter((p) => !p.state.isBot).length < r.state.settings.maxPlayers
           );
 
           if (!targetRoom) {
@@ -1161,6 +1186,7 @@ export class GameRoomManager {
           }
 
           let targetRoom: ServerRoom | undefined;
+          let isNewPrivateRoom = false;
           if (msg.roomCode !== undefined && typeof msg.roomCode === 'string' && msg.roomCode.trim().length > 0) {
             const code = msg.roomCode.trim().toUpperCase();
             if (!/^[A-Z0-9]{4,6}$/.test(code)) {
@@ -1183,15 +1209,56 @@ export class GameRoomManager {
             }
           } else {
             targetRoom = this.createRoom(profile.id, false);
+            isNewPrivateRoom = true;
           }
 
           const existingPlayer = targetRoom.players.get(profile.id);
-          if (!existingPlayer && targetRoom.players.size >= targetRoom.state.settings.maxPlayers) {
+          const humanCount = Array.from(targetRoom.players.values()).filter((p) => !p.state.isBot).length;
+          if (!existingPlayer && humanCount >= targetRoom.state.settings.maxPlayers) {
             this.sendToSocket(ws, {
               type: 'error',
               message: `Room is currently full (max ${targetRoom.state.settings.maxPlayers} operators)`,
             });
             return;
+          }
+
+          if (isNewPrivateRoom && msg.initialSettings) {
+            const nextSettings = { ...targetRoom.state.settings };
+            if (
+              typeof msg.initialSettings.durationSeconds === 'number' &&
+              Number.isFinite(msg.initialSettings.durationSeconds)
+            ) {
+              nextSettings.durationSeconds = Math.max(
+                60,
+                Math.min(1800, Math.round(msg.initialSettings.durationSeconds))
+              );
+              targetRoom.state.remainingSeconds = nextSettings.durationSeconds;
+            }
+            if (typeof msg.initialSettings.botCount === 'number' && Number.isFinite(msg.initialSettings.botCount)) {
+              nextSettings.botCount = Math.max(0, Math.min(14, Math.round(msg.initialSettings.botCount)));
+            }
+            if (typeof msg.initialSettings.maxPlayers === 'number' && Number.isFinite(msg.initialSettings.maxPlayers)) {
+              nextSettings.maxPlayers = Math.max(2, Math.min(15, Math.round(msg.initialSettings.maxPlayers)));
+            }
+            if (msg.initialSettings.mapId && ALL_MAP_IDS.includes(msg.initialSettings.mapId)) {
+              nextSettings.mapId = msg.initialSettings.mapId;
+              targetRoom.state.selectedMap = msg.initialSettings.mapId;
+            }
+            targetRoom.state.settings = nextSettings;
+          }
+
+          if (msg.initialMapVote && ALL_MAP_IDS.includes(msg.initialMapVote)) {
+            targetRoom.state.mapVotes[profile.id] = msg.initialMapVote;
+            if (isNewPrivateRoom) {
+              targetRoom.state.selectedMap = msg.initialMapVote;
+              targetRoom.state.settings.mapId = msg.initialMapVote;
+            } else {
+              targetRoom.state.selectedMap = resolveWinningMap(
+                targetRoom.state.mapVotes,
+                targetRoom.state.selectedMap || targetRoom.state.settings.mapId || 'military_base',
+                msg.initialMapVote
+              );
+            }
           }
 
           this.joinRoom(ws, targetRoom, profile);
@@ -1243,6 +1310,7 @@ export class GameRoomManager {
           if (!session) return;
           const { room } = session;
           if (room.state.status === 'ended') {
+            this.cancelRoomCountdown(room);
             room.state.status = 'lobby';
             room.endedAt = undefined;
             room.lastActivityAt = Date.now();
@@ -1254,6 +1322,9 @@ export class GameRoomManager {
               } else {
                 existing.state.ready = existing.state.isHost;
               }
+            }
+            if (!room.isQuickMatch) {
+              this.syncLobbyBots(room);
             }
             this.broadcastToRoom(room, {
               type: 'lobby_update',
@@ -1271,6 +1342,9 @@ export class GameRoomManager {
           const player = room.players.get(playerId);
           if (!player) return;
           player.state.ready = !player.state.ready;
+          if (!player.state.ready) {
+            this.cancelRoomCountdown(room);
+          }
           room.lastActivityAt = Date.now();
           this.broadcastToRoom(room, {
             type: 'lobby_update',
@@ -1380,6 +1454,53 @@ export class GameRoomManager {
           }
 
           room.state.settings = nextSettings;
+          if (!room.isQuickMatch && room.state.status === 'lobby') {
+            this.syncLobbyBots(room);
+          }
+          this.broadcastToRoom(room, {
+            type: 'lobby_update',
+            room: room.state,
+          });
+          break;
+        }
+
+        case 'start_countdown': {
+          const session = this.getActiveSession(ws);
+          if (!session) return;
+          const { room, playerId } = session;
+          if (room.state.hostId !== playerId || room.state.status === 'playing') return;
+          if (room.state.countdownEndsAt && room.state.countdownEndsAt > Date.now()) return;
+          if (!room.isQuickMatch) {
+            const unreadyCount = Array.from(room.players.values()).filter(
+              (p) => !p.state.isBot && p.state.id !== room.state.hostId && !p.state.ready
+            ).length;
+            if (unreadyCount > 0) {
+              this.sendToSocket(ws, {
+                type: 'error',
+                message: `All operators must mark Ready before deployment (${unreadyCount} awaiting)`,
+              });
+              return;
+            }
+          }
+          const endsAt = Date.now() + 5000;
+          room.state.countdownEndsAt = endsAt;
+          room.lastActivityAt = Date.now();
+          room.countdownTimer = this.scheduleRoomTimeout(
+            room,
+            () => {
+              room.countdownTimer = undefined;
+              room.state.countdownEndsAt = undefined;
+              if (room.state.status !== 'playing') {
+                this.startMatch(room);
+              }
+            },
+            5000
+          );
+          this.broadcastToRoom(room, {
+            type: 'match_countdown',
+            countdownEndsAt: endsAt,
+            room: room.state,
+          });
           this.broadcastToRoom(room, {
             type: 'lobby_update',
             room: room.state,
@@ -1404,6 +1525,7 @@ export class GameRoomManager {
               return;
             }
           }
+          this.cancelRoomCountdown(room);
           this.startMatch(room);
           break;
         }
@@ -1618,7 +1740,27 @@ export class GameRoomManager {
     return timer;
   }
 
+  private cancelRoomCountdown(room: ServerRoom): boolean {
+    let cancelled = false;
+    if (room.countdownTimer) {
+      clearTimeout(room.countdownTimer);
+      room.roomTimeouts.delete(room.countdownTimer);
+      room.countdownTimer = undefined;
+      cancelled = true;
+    }
+    if (room.state.countdownEndsAt) {
+      room.state.countdownEndsAt = undefined;
+      cancelled = true;
+    }
+    return cancelled;
+  }
+
   private clearRoomTimers(room: ServerRoom) {
+    if (room.countdownTimer) {
+      clearTimeout(room.countdownTimer);
+      room.countdownTimer = undefined;
+    }
+    room.state.countdownEndsAt = undefined;
     if (room.gameLoopInterval) {
       clearInterval(room.gameLoopInterval);
       room.gameLoopInterval = undefined;
@@ -1812,7 +1954,16 @@ export class GameRoomManager {
       return;
     }
 
-    const isHost = room.state.hostId === profile.id || room.players.size === 0;
+    // Displace a bot if room slots are saturated so joining humans always fit up to maxPlayers
+    while (room.players.size >= room.state.settings.maxPlayers) {
+      const botToRemove = Array.from(room.players.values()).find((p) => p.state.isBot);
+      if (!botToRemove) break;
+      room.players.delete(botToRemove.state.id);
+      delete room.state.players[botToRemove.state.id];
+    }
+
+    const humanCountBefore = Array.from(room.players.values()).filter((p) => !p.state.isBot).length;
+    const isHost = room.state.hostId === profile.id || humanCountBefore === 0;
     if (isHost) room.state.hostId = profile.id;
 
     const [sx, sy, sz] = this.getSafeSpawn(room.state.selectedMap, room.players, profile.id);
@@ -1886,8 +2037,9 @@ export class GameRoomManager {
     room.lastActivityAt = now;
     this.socketToSession.set(ws, { roomId: room.state.roomId, playerId: profile.id });
 
-    // If Quick Match room fills with humans, rebalance bot count proportionally
-    if (room.isQuickMatch && room.state.status === 'playing') {
+    if (!room.isQuickMatch && room.state.status === 'lobby') {
+      this.syncLobbyBots(room);
+    } else if (room.isQuickMatch && room.state.status === 'playing') {
       this.rebalanceQuickMatchBots(room);
     }
 
@@ -1901,6 +2053,36 @@ export class GameRoomManager {
       type: 'lobby_update',
       room: room.state,
     });
+  }
+
+  private syncLobbyBots(room: ServerRoom) {
+    if (room.isQuickMatch || room.state.status !== 'lobby') return;
+    const humans = Array.from(room.players.values()).filter((p) => !p.state.isBot);
+    const bots = Array.from(room.players.values()).filter((p) => p.state.isBot);
+    const desiredBots = Math.max(
+      0,
+      Math.min(room.state.settings.botCount, room.state.settings.maxPlayers - humans.length)
+    );
+
+    if (bots.length > desiredBots) {
+      let excess = bots.length - desiredBots;
+      for (let i = bots.length - 1; i >= 0 && excess > 0; i--) {
+        const b = bots[i];
+        room.players.delete(b.state.id);
+        delete room.state.players[b.state.id];
+        excess--;
+      }
+    } else if (bots.length < desiredBots) {
+      const usedNames = new Set(Array.from(room.players.values()).map((p) => p.state.nickname));
+      let needed = desiredBots - bots.length;
+      let idx = bots.length;
+      while (needed > 0 && room.players.size < room.state.settings.maxPlayers) {
+        const availableName = BOT_NAMES.find((n) => !usedNames.has(n)) || BOT_NAMES[idx % BOT_NAMES.length];
+        usedNames.add(availableName);
+        this.spawnBotInRoom(room, idx++, availableName);
+        needed--;
+      }
+    }
   }
 
   private rebalanceQuickMatchBots(room: ServerRoom) {
@@ -1927,9 +2109,9 @@ export class GameRoomManager {
     }
   }
 
-  private spawnBotInRoom(room: ServerRoom, idx: number) {
+  private spawnBotInRoom(room: ServerRoom, idx: number, customName?: string) {
     const botId = `bot_${idx}_${Math.random().toString(36).substring(2, 6)}`;
-    const botName = BOT_NAMES[idx % BOT_NAMES.length];
+    const botName = customName || BOT_NAMES[idx % BOT_NAMES.length];
     const [bx, by, bz] = this.getSafeSpawn(room.state.selectedMap, room.players, botId);
     const botLoadout = generateRandomPlayerLoadout();
     const botSlotAmmo = initSlotAmmoForLoadout(botLoadout);
@@ -2050,6 +2232,11 @@ export class GameRoomManager {
       }
     }
 
+    this.cancelRoomCountdown(room);
+    if (!room.isQuickMatch && room.state.status === 'lobby') {
+      this.syncLobbyBots(room);
+    }
+
     this.broadcastToRoom(room, {
       type: 'lobby_update',
       room: room.state,
@@ -2125,6 +2312,8 @@ export class GameRoomManager {
     room.bunker = bunker;
     room.chestDefs = chestDefs;
 
+    const existingLobbyBots = Array.from(room.players.values()).filter((p) => p.state.isBot);
+    const preservedBotNames = existingLobbyBots.map((b) => b.state.nickname);
     for (const [id, existing] of Array.from(room.players.entries())) {
       if (existing.state.isBot) {
         room.players.delete(id);
@@ -2185,7 +2374,7 @@ export class GameRoomManager {
       ? Math.max(1, Math.min(room.state.settings.maxPlayers - room.players.size, 10 - room.players.size))
       : Math.min(room.state.settings.botCount, room.state.settings.maxPlayers - room.players.size);
     for (let i = 0; i < desiredBots; i++) {
-      this.spawnBotInRoom(room, i);
+      this.spawnBotInRoom(room, i, preservedBotNames[i]);
     }
 
     room.state.players = {};
@@ -2803,6 +2992,7 @@ export class GameRoomManager {
         existing.state.ready = existing.state.isHost;
       }
     }
+    this.syncLobbyBots(room);
   }
 
   private spawnThrowable(

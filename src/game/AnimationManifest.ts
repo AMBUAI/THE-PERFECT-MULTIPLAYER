@@ -76,26 +76,6 @@ export const ANIMATION_DIRECTORIES: Readonly<Record<AnimationCategory, string>> 
  */
 export const MIXAMO_ANIMATION_REGISTRY: ReadonlyArray<AnimationAssetEntry> = [
   {
-    id: 'crouch_alert',
-    name: 'Crouch_Alert',
-    category: 'movement',
-    state: 'crouch',
-    url: '/models/characters/soldier_crouched_alert_anim.glb',
-    format: 'glb',
-    embeddedClipIndex: 0,
-    loopMode: 'repeat',
-    clampWhenFinished: false,
-    priority: 3,
-    fadeIn: 0.12,
-    fadeOut: 0.12,
-    preservePelvisY: false,
-    stripRootXZ: true,
-    fps: 30,
-    durationSec: 2.533,
-    sourceConvention: 'Mixamo_Numbered_GLB',
-    status: 'integrated',
-  },
-  {
     id: 'jump_up',
     name: 'Jump_Up',
     category: 'movement',

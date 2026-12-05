@@ -42,14 +42,14 @@ function getTargetMaxTextureDim(): number {
     if (isSoftwareGl) {
       cachedMaxTexDim = 512;
     } else if (isHighEndMobile) {
-      cachedMaxTexDim = Math.min(1536, maxGpuTex);
+      cachedMaxTexDim = Math.min(768, maxGpuTex);
     } else if (isMobile || isLowMemory || maxGpuTex <= 2048) {
-      cachedMaxTexDim = Math.min(1024, maxGpuTex);
+      cachedMaxTexDim = Math.min(512, maxGpuTex);
     } else {
       cachedMaxTexDim = Math.min(2048, maxGpuTex);
     }
   } catch {
-    cachedMaxTexDim = 1024;
+    cachedMaxTexDim = 768;
   }
   return cachedMaxTexDim;
 }

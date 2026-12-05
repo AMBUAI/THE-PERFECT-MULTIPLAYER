@@ -3,7 +3,6 @@ import { CamoPattern } from '../../shared/types.ts';
 import { ProceduralTextures } from './ProceduralTextures.ts';
 import {
   instantiateGltfSoldier,
-  getCrouchAnimationData,
   getJumpAnimationData,
   BoneAxisBinding,
   SoldierRigBindings,
@@ -25,13 +24,11 @@ export interface OperatorCharacter {
   basePivotPos?: THREE.Vector3;
   mixer?: THREE.AnimationMixer | null;
   idleAction?: THREE.AnimationAction | null;
-  crouchAction?: THREE.AnimationAction | null;
   jumpAction?: THREE.AnimationAction | null;
   animState?: SoldierAnimState;
   crouchBlend?: number;
   jumpBlend?: number;
   wasJumping?: boolean;
-  crouchDropY?: number;
   standingWeaponPos?: THREE.Vector3;
   standingWeaponQuat?: THREE.Quaternion;
   rig?: SoldierRigBindings;
@@ -40,19 +37,6 @@ export interface OperatorCharacter {
 }
 
 const _qDelta = new THREE.Quaternion();
-const _vLeftHand = new THREE.Vector3();
-const _vRightHand = new THREE.Vector3();
-const _vBarrelDir = new THREE.Vector3();
-const _vCharUp = new THREE.Vector3();
-const _vBasisX = new THREE.Vector3();
-const _vBasisY = new THREE.Vector3();
-const _vBasisZ = new THREE.Vector3();
-const _mWeaponBasis = new THREE.Matrix4();
-const _qRootWorld = new THREE.Quaternion();
-const _qHandWorld = new THREE.Quaternion();
-const _qCrouchWeaponWorld = new THREE.Quaternion();
-const _qCrouchWeaponLocal = new THREE.Quaternion();
-const _vCrouchWeaponPos = new THREE.Vector3();
 
 function applyBoneAdditive(
   binding: BoneAxisBinding | undefined,
@@ -104,13 +88,11 @@ export class CharacterRenderer {
         basePivotPos: gltfSoldier.basePivotPos,
         mixer: gltfSoldier.mixer,
         idleAction: gltfSoldier.idleAction,
-        crouchAction: gltfSoldier.crouchAction,
         jumpAction: gltfSoldier.jumpAction,
         animState: 'idle',
         crouchBlend: 0,
         jumpBlend: 0,
         wasJumping: false,
-        crouchDropY: gltfSoldier.crouchDropY,
         standingWeaponPos: gltfSoldier.standingWeaponPos,
         standingWeaponQuat: gltfSoldier.standingWeaponQuat,
         rig: gltfSoldier.rig,
@@ -617,18 +599,7 @@ export class CharacterRenderer {
           : 0.016;
       char.lastAnimTime = time;
 
-      // Lazily attach the retargeted Crouch_Alert and Jump_Up clips once background downloads finish
-      if (char.mixer && !char.crouchAction) {
-        const { clip, dropY } = getCrouchAnimationData();
-        if (clip) {
-          const crouchAction = char.mixer.clipAction(clip);
-          crouchAction.setLoop(THREE.LoopRepeat, Infinity);
-          crouchAction.setEffectiveWeight(0);
-          crouchAction.play();
-          char.crouchAction = crouchAction;
-          char.crouchDropY = dropY;
-        }
-      }
+      // Lazily attach the retargeted Jump_Up clip once background download finishes
       if (char.mixer && !char.jumpAction) {
         const { clip } = getJumpAnimationData();
         if (clip) {
@@ -655,7 +626,6 @@ export class CharacterRenderer {
       char.wasJumping = isJumpState;
 
       const hasJumpClip = Boolean(char.jumpAction);
-      const hasCrouchClip = Boolean(char.crouchAction);
 
       const targetJumpBlend = isJumpState && hasJumpClip ? 1 : 0;
       const jumpBlend = THREE.MathUtils.damp(
@@ -675,17 +645,12 @@ export class CharacterRenderer {
       );
       char.crouchBlend = crouchBlend;
 
-      // Partition normalized mixer weights cleanly across (jump, crouch, idle) so sum === 1.0
+      // Partition normalized mixer weights cleanly across (jump, idle) so sum === 1.0
       const jumpWeight = hasJumpClip ? jumpBlend : 0;
-      const crouchWeight = (hasCrouchClip ? crouchBlend : 0) * (1 - jumpWeight);
-      const idleWeight = Math.max(0, 1 - jumpWeight - crouchWeight);
+      const idleWeight = Math.max(0, 1 - jumpWeight);
 
       if (char.idleAction) {
         char.idleAction.setEffectiveWeight(idleWeight);
-      }
-      if (char.crouchAction) {
-        char.crouchAction.timeScale = isMoving ? 0.65 : 1.0;
-        char.crouchAction.setEffectiveWeight(crouchWeight);
       }
       if (char.jumpAction) {
         char.jumpAction.setEffectiveWeight(jumpWeight);
@@ -709,59 +674,12 @@ export class CharacterRenderer {
 
       const { rig, bodyPivot, basePivotPos } = char;
 
-      // Reset bodyPivot transform to calibrated resting base before stance offsets
+      // Reset bodyPivot and weapon mount to calibrated resting base before stance offsets
       bodyPivot.position.copy(basePivotPos);
       bodyPivot.rotation.set(0, 0, 0);
-
-      // Smoothly align rifle into two-handed grip between RightHand -> LeftHand during crouch
-      if (
-        char.standingWeaponPos &&
-        char.standingWeaponQuat &&
-        rig.rightHand &&
-        rig.leftHand
-      ) {
-        if (crouchWeight > 0.01) {
-          char.root.updateMatrixWorld(true);
-          char.root.getWorldQuaternion(_qRootWorld);
-          rig.rightHand.getWorldPosition(_vRightHand);
-          rig.leftHand.getWorldPosition(_vLeftHand);
-          rig.rightHand.getWorldQuaternion(_qHandWorld);
-
-          _vBarrelDir.copy(_vLeftHand).sub(_vRightHand);
-          if (_vBarrelDir.lengthSq() > 1e-6) {
-            _vBarrelDir.normalize();
-            _vCharUp.set(0, 1, 0).applyQuaternion(_qRootWorld).normalize();
-            // WeaponRenderer points barrel along -Z, so weapon +Z = -barrelDir
-            _vBasisZ.copy(_vBarrelDir).negate();
-            _vBasisX.crossVectors(_vCharUp, _vBasisZ);
-            if (_vBasisX.lengthSq() < 1e-6) {
-              _vBasisX.set(1, 0, 0).applyQuaternion(_qRootWorld);
-            }
-            _vBasisX.normalize();
-            _vBasisY.crossVectors(_vBasisZ, _vBasisX).normalize();
-
-            _mWeaponBasis.makeBasis(_vBasisX, _vBasisY, _vBasisZ);
-            _qCrouchWeaponWorld.setFromRotationMatrix(_mWeaponBasis);
-            _qCrouchWeaponLocal
-              .copy(_qHandWorld)
-              .invert()
-              .multiply(_qCrouchWeaponWorld)
-              .normalize();
-
-            char.weaponMount.quaternion
-              .copy(char.standingWeaponQuat)
-              .slerp(_qCrouchWeaponLocal, crouchWeight);
-
-            // Center pistol grip inside R_Hand while barrel aims directly through L_Hand
-            _vCrouchWeaponPos.set(0, 0, 0);
-            char.weaponMount.position
-              .copy(char.standingWeaponPos)
-              .lerp(_vCrouchWeaponPos, crouchWeight);
-          }
-        } else {
-          char.weaponMount.quaternion.copy(char.standingWeaponQuat);
-          char.weaponMount.position.copy(char.standingWeaponPos);
-        }
+      if (char.standingWeaponPos && char.standingWeaponQuat) {
+        char.weaponMount.quaternion.copy(char.standingWeaponQuat);
+        char.weaponMount.position.copy(char.standingWeaponPos);
       }
 
       // 1. PRONE POSTURE
@@ -814,40 +732,21 @@ export class CharacterRenderer {
         return;
       }
 
-      const standingFactor = Math.max(0, 1 - crouchWeight - jumpWeight);
+      const crouchPoseWeight = crouchBlend * (1 - jumpWeight);
+      const standingFactor = Math.max(0, 1 - crouchPoseWeight - jumpWeight);
 
-      // 3. CROUCHING vs WALKING / SPRINTING vs IDLE
-      if (hasCrouchClip && crouchWeight > 0.01) {
-        // Apply calibrated hip-to-ground offset for the retargeted Crouch_Alert pose
-        const dropY = char.crouchDropY ?? -0.44;
-        const crouchWalkBob = isMoving ? Math.abs(Math.sin(time * 9.0)) * 0.022 : 0;
-        bodyPivot.position.y = basePivotPos.y + dropY * crouchWeight + crouchWalkBob * crouchWeight;
-
-        // Keep crouched legs stepping subtly when moving while crouched; stationary stays 100% faithful to Crouch_Alert
-        if (isMoving) {
-          const swing = Math.sin(time * 9.0) * 0.34 * crouchWeight;
-          applyBoneAdditive(rig.leftThigh, swing);
-          applyBoneAdditive(rig.leftCalf, Math.max(0, -swing) * 0.55);
-          applyBoneAdditive(rig.rightThigh, -swing);
-          applyBoneAdditive(rig.rightCalf, Math.max(0, swing) * 0.55);
-        }
-
-        // Subtle torso pitch & recoil kick on top of Crouch_Alert without fighting the two-handed crouch stance
-        if (Math.abs(pitch) > 1e-3 || recoilKick > 1e-3) {
-          applyBoneAdditive(rig.spineUpper, (-pitch * 0.35 - recoilKick * 0.22) * crouchWeight);
-        }
-      } else if (options.isCrouching) {
-        // Fallback procedural crouch only while crouch GLB is still downloading
+      // 3. CROUCHING vs WALKING / SPRINTING vs IDLE (procedural crouch on existing soldier rig)
+      if (crouchPoseWeight > 0.01) {
         const freq = 9.0;
-        const swing = isMoving ? Math.sin(time * freq) * 0.32 : 0;
-        bodyPivot.position.y =
-          basePivotPos.y - 0.36 + (isMoving ? Math.abs(Math.sin(time * freq)) * 0.025 : 0);
-        applyBoneAdditive(rig.spine, 0.14);
-        applyBoneAdditive(rig.spineUpper, 0.08);
-        applyBoneAdditive(rig.leftThigh, -0.68 + swing);
-        applyBoneAdditive(rig.leftCalf, 1.05 - swing * 0.45);
-        applyBoneAdditive(rig.rightThigh, -0.52 - swing);
-        applyBoneAdditive(rig.rightCalf, 0.88 + swing * 0.45);
+        const swing = isMoving ? Math.sin(time * freq) * 0.34 * crouchPoseWeight : 0;
+        const stepBob = isMoving ? Math.abs(Math.sin(time * freq)) * 0.024 * crouchPoseWeight : 0;
+        bodyPivot.position.y = basePivotPos.y - 0.38 * crouchPoseWeight + stepBob;
+        applyBoneAdditive(rig.spine, (0.14 - pitch * 0.15) * crouchPoseWeight);
+        applyBoneAdditive(rig.spineUpper, (0.08 - pitch * 0.18 - recoilKick * 0.15) * crouchPoseWeight);
+        applyBoneAdditive(rig.leftThigh, (-0.72 + swing) * crouchPoseWeight);
+        applyBoneAdditive(rig.leftCalf, (1.08 - swing * 0.42) * crouchPoseWeight);
+        applyBoneAdditive(rig.rightThigh, (-0.54 - swing) * crouchPoseWeight);
+        applyBoneAdditive(rig.rightCalf, (0.90 + swing * 0.42) * crouchPoseWeight);
       } else if (isMoving && standingFactor > 0.02) {
         const freq = isSprinting ? 16.5 : 10.5;
         const amp = (isSprinting ? 0.66 : 0.42) * standingFactor;
@@ -873,24 +772,38 @@ export class CharacterRenderer {
         applyBoneAdditive(rig.rightCalf, (Math.max(0, swing) * 0.85 + 0.1) * standingFactor);
       }
 
-      // 4. ARMS & WEAPON POSTURE (scaled down by standingFactor when Crouch_Alert or Jump_Up owns the upper-body pose)
-      if (standingFactor > 0.02) {
+      // 4. ARMS & WEAPON POSTURE (applies cleanly across standing and crouched stances)
+      const upperArmFactor = Math.max(0, 1 - jumpWeight);
+      if (upperArmFactor > 0.02) {
         const armSwing = isMoving
           ? Math.sin(time * (isSprinting ? 16.5 : 10.5)) * (isSprinting ? 0.48 : 0.18)
           : 0;
         if (options.isShooting || options.isAiming) {
           applyBoneAdditive(
             rig.rightUpperArm,
-            (-0.88 - pitch * 0.6 - recoilKick) * standingFactor,
-            0.14 * standingFactor
+            (-0.88 - pitch * 0.6 - recoilKick) * upperArmFactor,
+            0.14 * upperArmFactor
           );
-          applyBoneAdditive(rig.rightForearm, -0.32 * standingFactor);
+          applyBoneAdditive(rig.rightForearm, -0.32 * upperArmFactor);
           applyBoneAdditive(
             rig.leftUpperArm,
-            (-0.78 - pitch * 0.5) * standingFactor,
-            -0.32 * standingFactor
+            (-0.78 - pitch * 0.5) * upperArmFactor,
+            -0.32 * upperArmFactor
           );
-          applyBoneAdditive(rig.leftForearm, -0.45 * standingFactor);
+          applyBoneAdditive(rig.leftForearm, -0.45 * upperArmFactor);
+        } else if (crouchPoseWeight > 0.01) {
+          applyBoneAdditive(
+            rig.rightUpperArm,
+            (-0.46 - pitch * 0.35 + armSwing * 0.25) * crouchPoseWeight,
+            0.1 * crouchPoseWeight
+          );
+          applyBoneAdditive(rig.rightForearm, -0.24 * crouchPoseWeight);
+          applyBoneAdditive(
+            rig.leftUpperArm,
+            (-0.42 - pitch * 0.3 - armSwing * 0.3) * crouchPoseWeight,
+            -0.2 * crouchPoseWeight
+          );
+          applyBoneAdditive(rig.leftForearm, -0.3 * crouchPoseWeight);
         } else if (isSprinting && isMoving) {
           applyBoneAdditive(rig.leftUpperArm, -armSwing * 0.9 * standingFactor);
           applyBoneAdditive(rig.leftForearm, -0.48 * standingFactor);

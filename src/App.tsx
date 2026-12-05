@@ -13,7 +13,7 @@ import {
 } from '../shared/types.ts';
 import { MAPS_CATALOG, resolveWinningMap } from '../shared/maps.ts';
 import { NetworkClient } from './game/NetworkClient.ts';
-import { GameEngine } from './game/GameEngine.ts';
+import { GameEngine, preloadMatchAssets } from './game/GameEngine.ts';
 import { OfflinePracticeSession } from './game/OfflinePracticeSession.ts';
 import { MainMenu } from './components/MainMenu.tsx';
 import { OutfitForBattlePage } from './components/OutfitForBattlePage.tsx';
@@ -29,20 +29,11 @@ import { LiveScoreboardOverlay } from './components/LiveScoreboardOverlay.tsx';
 import { BackpackModal, BackpackFocusCategory } from './components/BackpackModal.tsx';
 import { HudEditorModal } from './components/HudEditorModal.tsx';
 import { HelpModal } from './components/HelpModal.tsx';
-import { MapPreviewThumbnail } from './components/MapPreviewThumbnail.tsx';
 import { OfflineIndicator } from './components/PWAControls.tsx';
 import { soundEngine } from './audio/SoundSystem.ts';
 import { getBackendHttpBase } from './game/backendConfig.ts';
 import { loadSoldierModelTemplate } from './game/SoldierModelLoader.ts';
 import { safeRequestPointerLock } from './game/pointerLock.ts';
-
-const TACTICAL_TIPS = [
-  'Instant 0ms Respawn assigns a fresh randomized 4-slot loadout every redeployment.',
-  'Loot Suppressors, Extended Mags, Holo Sights, and Grips, then toggle them anytime in Backpack [I].',
-  'Search Recon Supply Boxes for the B-3 Keycard or 4-Digit Cipher Paper to breach the Bunker Vault.',
-  'Press [V] anytime to switch between crisp First-Person Optics and Tactical Third-Person Over-Shoulder.',
-  'Customize HUD cluster positions, button scale, opacity, and high-contrast borders in Settings.',
-];
 
 async function syncProfileToBackend(
   playerProfile: PlayerProfile
@@ -106,8 +97,6 @@ export default function App() {
   const [activeModal, setActiveModal] = useState<'profile' | 'friends' | 'settings' | 'pause' | null>(null);
   const [isPracticeMode, setIsPracticeMode] = useState(false);
   const [practiceMapId, setPracticeMapId] = useState<MapId>('training_ground');
-  const [isDeploying, setIsDeploying] = useState(false);
-  const [deployTipIdx, setDeployTipIdx] = useState(0);
   const [isJoiningRoom, setIsJoiningRoom] = useState(false);
   const [isHudEditorOpen, setIsHudEditorOpen] = useState(false);
   const [isFirstRunOnboarding, setIsFirstRunOnboarding] = useState(() => localStorage.getItem('tpm_onboarding_seen') !== 'true');
@@ -314,6 +303,10 @@ export default function App() {
       },
       onLobbyUpdate: (room) => {
         setCurrentRoom(room);
+      },
+      onMatchCountdown: (_countdownEndsAt, room) => {
+        setCurrentRoom(room);
+        void preloadMatchAssets();
       },
       onMatchStarting: (mapId, room) => {
         setIsJoiningRoom(false);
@@ -547,7 +540,6 @@ export default function App() {
     }
     gameEngineRef.current?.setFiring(false);
     gameEngineRef.current?.setOverlayOpen(true);
-    setIsDeploying(false);
     setActiveModal(null);
     setIsScoreboardOpen(false);
     setIsBackpackOpen(false);
@@ -582,16 +574,13 @@ export default function App() {
   };
 
   const enterMatchScene = (mapId: MapId, practiceMode: boolean = false) => {
-    setDeployTipIdx((prev) => (prev + 1) % TACTICAL_TIPS.length);
-    setIsDeploying(true);
     setGameState('playing');
     setActiveModal(null);
     setFlashIntensity(0);
     soundEngine.startAmbience();
 
-    setTimeout(() => {
+    requestAnimationFrame(() => {
       if (gameStateRef.current !== 'playing') {
-        setIsDeploying(false);
         return;
       }
       if (canvasMountRef.current && !gameEngineRef.current) {
@@ -731,12 +720,11 @@ export default function App() {
         practiceSessionRef.current = session;
         session.start();
       }
-
-      setTimeout(() => setIsDeploying(false), 1100);
-    }, 50);
+    });
   };
 
   const handleStartPractice = (mapId: MapId) => {
+    void preloadMatchAssets();
     networkClientRef.current?.leaveRoom();
     setCurrentRoom(null);
     setIsPracticeMode(true);
@@ -753,23 +741,33 @@ export default function App() {
     if (isJoiningRoom) return;
     setIsJoiningRoom(true);
     setIsPracticeMode(false);
+    void preloadMatchAssets();
     networkClientRef.current?.quickMatch(profile);
     window.setTimeout(() => setIsJoiningRoom(false), 6000);
   };
 
-  const handleHostGame = () => {
+  const handleHostGame = (settings?: { durationSeconds: number; botCount: number }, mapVote?: MapId) => {
     if (isJoiningRoom) return;
     setIsJoiningRoom(true);
     setIsPracticeMode(false);
-    networkClientRef.current?.joinLobby(profile);
+    void preloadMatchAssets();
+    networkClientRef.current?.joinLobby(profile, undefined, {
+      initialSettings: settings,
+      initialMapVote: mapVote,
+    });
     window.setTimeout(() => setIsJoiningRoom(false), 6000);
   };
 
-  const handleJoinGame = (code: string) => {
+  const handleJoinGame = (code: string, mapVote?: MapId) => {
     if (isJoiningRoom) return;
     setIsJoiningRoom(true);
     setIsPracticeMode(false);
-    networkClientRef.current?.joinLobby(profile, code);
+    void preloadMatchAssets();
+    networkClientRef.current?.joinLobby(
+      profile,
+      code,
+      mapVote ? { initialMapVote: mapVote } : undefined
+    );
     window.setTimeout(() => setIsJoiningRoom(false), 6000);
   };
 
@@ -791,7 +789,8 @@ export default function App() {
   };
 
   const handleStartMatch = () => {
-    networkClientRef.current?.startMatch();
+    void preloadMatchAssets();
+    networkClientRef.current?.startCountdown();
   };
 
   const handleLeaveMatch = () => {
@@ -1192,48 +1191,6 @@ export default function App() {
           discoveredCode={gameEngineRef.current?.localState?.discoveredCode}
           bunkerResult={bunkerCodeResult}
         />
-      )}
-
-      {/* DEPLOYMENT SECTOR BRIEFING OVERLAY (SKIPPABLE) */}
-      {isDeploying && (
-        <div
-          key={`deploy-${hudVersion}`}
-          className="fixed inset-0 z-50 bg-neutral-950/92 backdrop-blur-md flex items-center justify-center p-4 text-white pointer-events-auto"
-        >
-          {(() => {
-            const activeMapId = isPracticeMode ? practiceMapId : currentRoom?.selectedMap || 'military_base';
-            const meta = MAPS_CATALOG[activeMapId] || MAPS_CATALOG['military_base'];
-            return (
-              <div className="max-w-md w-full bg-neutral-900 border border-amber-400/40 rounded-3xl p-5 shadow-2xl flex flex-col gap-3.5 animate-fade-in">
-                <div className="flex items-center justify-between text-xs font-mono">
-                  <span className="text-amber-400 font-black uppercase tracking-widest">SECTOR BRIEFING</span>
-                  <span className="text-neutral-400 uppercase">{meta.size} ARENA</span>
-                </div>
-                <MapPreviewThumbnail mapId={activeMapId} isSelected={false} isLeading={false} />
-                <div>
-                  <h3 className="text-lg font-black uppercase tracking-wide text-white">{meta.name}</h3>
-                  <p className="text-xs text-neutral-400 mt-0.5 leading-relaxed">{meta.description}</p>
-                </div>
-                <div className="p-2.5 rounded-xl bg-black/50 border border-white/10 text-[11px] font-mono text-emerald-300">
-                  TIP: {TACTICAL_TIPS[deployTipIdx]}
-                </div>
-                <div className="flex items-center justify-between pt-1">
-                  <div className="flex items-center gap-2 text-xs font-mono text-amber-300">
-                    <div className="w-4 h-4 rounded-full border-2 border-amber-400 border-t-transparent animate-spin" />
-                    <span>Synchronizing Sector…</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsDeploying(false)}
-                    className="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-xs font-mono uppercase tracking-wider cursor-pointer"
-                  >
-                    Enter Arena
-                  </button>
-                </div>
-              </div>
-            );
-          })()}
-        </div>
       )}
 
       {/* 60-SECOND RECONNECT COUNTDOWN OVERLAY WHEN MULTIPLAYER WS DROPS */}

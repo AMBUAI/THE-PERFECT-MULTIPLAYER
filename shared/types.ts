@@ -296,6 +296,7 @@ export interface RoomState {
   settings: MatchSettings;
   players: Record<string, PlayerNetworkState>;
   remainingSeconds: number;
+  countdownEndsAt?: number;
 }
 
 export interface WeaponOfferPrompt {
@@ -311,7 +312,14 @@ export interface WeaponOfferPrompt {
 // WebSocket message protocols
 export type WSClientMessage =
   | { type: 'register_presence'; publicCode: string; nickname?: string }
-  | { type: 'join_lobby'; roomId?: string; roomCode?: string; profile: PlayerProfile }
+  | {
+      type: 'join_lobby';
+      roomId?: string;
+      roomCode?: string;
+      profile: PlayerProfile;
+      initialSettings?: Partial<MatchSettings>;
+      initialMapVote?: MapId;
+    }
   | { type: 'reconnect_session'; roomId?: string; roomCode?: string; profile: PlayerProfile }
   | { type: 'quick_match'; profile: PlayerProfile }
   | { type: 'leave_room' }
@@ -319,6 +327,7 @@ export type WSClientMessage =
   | { type: 'toggle_ready' }
   | { type: 'vote_map'; mapId: MapId }
   | { type: 'update_settings'; settings: Partial<MatchSettings> }
+  | { type: 'start_countdown' }
   | { type: 'start_match' }
   | { type: 'send_invite'; friendCode: string; roomCode?: string }
   | { type: 'player_input'; input: PlayerInput }
@@ -338,6 +347,7 @@ export type WSServerMessage =
   | { type: 'left_room' }
   | { type: 'reconnect_failed'; message: string }
   | { type: 'lobby_update'; room: RoomState }
+  | { type: 'match_countdown'; countdownEndsAt: number; room: RoomState }
   | { type: 'match_starting'; mapId: MapId; room: RoomState }
   | {
       type: 'game_snapshot';

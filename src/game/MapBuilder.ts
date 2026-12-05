@@ -73,6 +73,10 @@ export class MapBuilder {
 
     const meta = MAPS_CATALOG[mapId] || MAPS_CATALOG['military_base'];
     const layout = getMapLayout(mapId, !!bunkerState?.isOpen);
+    const isMobile =
+      typeof navigator !== 'undefined' &&
+      (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+        (typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches));
     const halfExtent = meta.halfExtent || 70;
     const wallHeight = meta.wallHeight || 8;
     const groundSize = Math.max(180, halfExtent * 2 + 44);
@@ -274,7 +278,8 @@ export class MapBuilder {
     });
 
     // 1. Terrain Ground Plane (keep interior compound flat at y=0 across all 10 large maps so all floors, ramps, trucks & chests sit flush)
-    const groundGeo = this.ensureAoUv2(new THREE.PlaneGeometry(groundSize, groundSize, 52, 52));
+    const groundSegments = isMobile ? 28 : 52;
+    const groundGeo = this.ensureAoUv2(new THREE.PlaneGeometry(groundSize, groundSize, groundSegments, groundSegments));
     const posAttr = groundGeo.attributes.position;
     for (let i = 0; i < posAttr.count; i++) {
       const vx = posAttr.getX(i);
@@ -571,13 +576,15 @@ export class MapBuilder {
     interiorLight.position.set(bCenterX, 4.7, bCenterZ);
     bunkerGroup.add(interiorLight);
 
-    const consoleLight = new THREE.PointLight(0x32ecc2, 1.6, 20, 1.6);
-    consoleLight.position.set(bCenterX, 3.0, bBackZ + 3.0);
-    bunkerGroup.add(consoleLight);
+    if (!isMobile) {
+      const consoleLight = new THREE.PointLight(0x32ecc2, 1.6, 20, 1.6);
+      consoleLight.position.set(bCenterX, 3.0, bBackZ + 3.0);
+      bunkerGroup.add(consoleLight);
 
-    const doorFloodLight = new THREE.PointLight(0xffd79e, 1.4, 18, 1.5);
-    doorFloodLight.position.set(bCenterX, 4.2, bFrontZ + 1.8);
-    bunkerGroup.add(doorFloodLight);
+      const doorFloodLight = new THREE.PointLight(0xffd79e, 1.4, 18, 1.5);
+      doorFloodLight.position.set(bCenterX, 4.2, bFrontZ + 1.8);
+      bunkerGroup.add(doorFloodLight);
+    }
 
     // Server Racks on Back Wall
     const rackX = 7.5;
@@ -1352,6 +1359,10 @@ export class MapBuilder {
     hazardMat: THREE.Material,
     sandbagMat: THREE.Material
   ) {
+    const isMobile =
+      typeof navigator !== 'undefined' &&
+      (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+        (typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches));
     const matMap: Record<string, THREE.Material> = {
       concrete: concreteMat,
       metal: metalMat,
@@ -1939,7 +1950,7 @@ export class MapBuilder {
     if (rubble.length > 0) {
       const rubbleGeo = this.ensureAoUv2(new THREE.DodecahedronGeometry(0.92, 0));
       const rubbleInst = new THREE.InstancedMesh(rubbleGeo, concreteMat, rubble.length);
-      rubbleInst.castShadow = true;
+      rubbleInst.castShadow = !isMobile;
       rubbleInst.receiveShadow = true;
       rubble.forEach((rb, i) => {
         dummy.position.set(rb.x, 0.65 * rb.sy, rb.z);
@@ -1958,7 +1969,7 @@ export class MapBuilder {
       const coverCratesRoot = new THREE.Group();
       coverCratesRoot.name = 'cover_crates_root';
 
-      if (isWoodenMilitaryCrateReady()) {
+      if (!isMobile && isWoodenMilitaryCrateReady()) {
         for (const cr of crates) {
           const glbCover = createCoverCrateInstance(2.0 * cr.sx, 1.6 * cr.sy, 2.0 * cr.sz);
           if (glbCover) {
@@ -1983,7 +1994,7 @@ export class MapBuilder {
         crateInst.instanceMatrix.needsUpdate = true;
         crateInst.computeBoundingSphere();
         coverCratesRoot.add(crateInst);
-        coverCratesRoot.userData.needsGltfCoverCrates = true;
+        coverCratesRoot.userData.needsGltfCoverCrates = !isMobile;
         coverCratesRoot.userData.coverCrates = crates;
       }
 
@@ -2055,7 +2066,7 @@ export class MapBuilder {
       const palletsRoot = new THREE.Group();
       palletsRoot.name = 'pallet_stacks_root';
 
-      if (isWoodenPalletReady()) {
+      if (!isMobile && isWoodenPalletReady()) {
         for (const pl of pallets) {
           const stack = createWoodenPalletStackInstance(5);
           if (stack) {
@@ -2069,7 +2080,7 @@ export class MapBuilder {
         const palGeo = this.ensureAoUv2(new THREE.BoxGeometry(1.9, 0.22, 1.7));
         const palInst = new THREE.InstancedMesh(palGeo, woodMat, pallets.length * 4);
         palInst.name = 'procedural_pallet_stacks';
-        palInst.castShadow = true;
+        palInst.castShadow = !isMobile;
         palInst.receiveShadow = true;
         let pIdx = 0;
         pallets.forEach((pl) => {
@@ -2084,7 +2095,7 @@ export class MapBuilder {
         palInst.instanceMatrix.needsUpdate = true;
         palInst.computeBoundingSphere();
         palletsRoot.add(palInst);
-        palletsRoot.userData.needsGltfPallets = true;
+        palletsRoot.userData.needsGltfPallets = !isMobile;
         palletsRoot.userData.palletStacks = pallets;
       }
 
@@ -2097,7 +2108,7 @@ export class MapBuilder {
       const tireStacksRoot = new THREE.Group();
       tireStacksRoot.name = 'tire_stacks_root';
 
-      if (isTireStackReady()) {
+      if (!isMobile && isTireStackReady()) {
         for (const ts of tireStacks) {
           const glbTires = createTireStackInstance();
           if (glbTires) {
@@ -2127,7 +2138,7 @@ export class MapBuilder {
         tInst.instanceMatrix.needsUpdate = true;
         tInst.computeBoundingSphere();
         tireStacksRoot.add(tInst);
-        tireStacksRoot.userData.needsGltfTireStacks = true;
+        tireStacksRoot.userData.needsGltfTireStacks = !isMobile;
         tireStacksRoot.userData.tireStacks = tireStacks;
       }
 
@@ -2249,8 +2260,9 @@ export class MapBuilder {
       };
 
       const maxRange = layout.halfExtent - 3.2;
+      const grassTarget = isMobile ? Math.ceil(foliage.grassDensity * 0.35) : foliage.grassDensity;
       let tries = 0;
-      while (grassPoints.length < foliage.grassDensity && tries < foliage.grassDensity * 5) {
+      while (grassPoints.length < grassTarget && tries < grassTarget * 5) {
         tries++;
         const gx = (nextRand() * 2 - 1) * maxRange;
         const gz = (nextRand() * 2 - 1) * maxRange;
@@ -2279,21 +2291,22 @@ export class MapBuilder {
       }
 
       // Bushes (Clustered organic shrubs along compound margins & terrain)
-      if (foliage.bushCount > 0) {
+      const bushTarget = isMobile ? Math.ceil(foliage.bushCount * 0.4) : foliage.bushCount;
+      if (bushTarget > 0) {
         const bushGeo = new THREE.IcosahedronGeometry(0.68, 1);
         const bushMat = new THREE.MeshStandardMaterial({
           color: 0xffffff,
           roughness: 0.9,
           metalness: 0.02,
         });
-        const bushInst = new THREE.InstancedMesh(bushGeo, bushMat, foliage.bushCount * 3);
+        const bushInst = new THREE.InstancedMesh(bushGeo, bushMat, bushTarget * 3);
         bushInst.name = 'foliage_non_solid';
-        bushInst.castShadow = true;
+        bushInst.castShadow = !isMobile;
         bushInst.receiveShadow = true;
         let bIdx = 0;
         let bCount = 0;
         let bTries = 0;
-        while (bCount < foliage.bushCount && bTries < foliage.bushCount * 6) {
+        while (bCount < bushTarget && bTries < bushTarget * 6) {
           bTries++;
           const bx = (nextRand() * 2 - 1) * (maxRange - 1.5);
           const bz = (nextRand() * 2 - 1) * (maxRange - 1.5);
@@ -2323,18 +2336,19 @@ export class MapBuilder {
       }
 
       // Broad Ferns (For Forest / Military / Overgrown Biomes)
-      if (foliage.fernCount > 0) {
+      const fernTarget = isMobile ? Math.ceil(foliage.fernCount * 0.4) : foliage.fernCount;
+      if (fernTarget > 0) {
         const fernGeo = new THREE.ConeGeometry(0.75, 0.38, 6, 1, true);
         const fernMat = new THREE.MeshStandardMaterial({
           color: 0xffffff,
           roughness: 0.85,
           side: THREE.DoubleSide,
         });
-        const fernInst = new THREE.InstancedMesh(fernGeo, fernMat, foliage.fernCount);
+        const fernInst = new THREE.InstancedMesh(fernGeo, fernMat, fernTarget);
         fernInst.name = 'foliage_non_solid';
         let fIdx = 0;
         let fTries = 0;
-        while (fIdx < foliage.fernCount && fTries < foliage.fernCount * 6) {
+        while (fIdx < fernTarget && fTries < fernTarget * 6) {
           fTries++;
           const fx = (nextRand() * 2 - 1) * (maxRange - 1);
           const fz = (nextRand() * 2 - 1) * (maxRange - 1);

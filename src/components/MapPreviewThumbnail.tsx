@@ -9,6 +9,12 @@ const CUSTOM_MAP_THUMBNAILS: Partial<Record<MapId, string>> = {
   abandoned_city: '/assets/aistudio/image_c877fd88.png',
   desert_outpost: '/assets/aistudio/image_6844cc01.png',
   dense_forest: '/assets/aistudio/image_c23798d0.png',
+  snow_base: '/assets/aistudio/image_66b466ae.png',
+  army_trench: '/assets/aistudio/image_0d395f7d.png',
+  warehouse: '/assets/aistudio/image_7be59735.png',
+  destroyed_city: '/assets/aistudio/image_cf4cdc11.png',
+  training_ground: '/assets/aistudio/image_b1e73d6e.png',
+  underground_bunker: '/assets/aistudio/image_a924c7e3.png',
 };
 
 const WIDTH = 480;

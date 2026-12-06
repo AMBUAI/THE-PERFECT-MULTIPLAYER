@@ -8,6 +8,7 @@ const CUSTOM_MAP_THUMBNAILS: Partial<Record<MapId, string>> = {
   military_base: '/assets/aistudio/image_3f41d67d.png',
   abandoned_city: '/assets/aistudio/image_c877fd88.png',
   desert_outpost: '/assets/aistudio/image_6844cc01.png',
+  dense_forest: '/assets/aistudio/image_c23798d0.png',
 };
 
 const WIDTH = 480;

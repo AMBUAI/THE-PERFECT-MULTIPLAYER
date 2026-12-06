@@ -28,16 +28,14 @@ import {
   WEAPON_CATALOG,
   FOOD_CATALOG,
   ATTACHMENT_CATALOG,
-  STARTER_WEAPON_ID,
-  STARTER_SECONDARY_ID,
-  STARTER_PISTOL_ID,
-  STARTER_MELEE_ID,
   getValidSlotsForWeapon,
 } from '../../shared/weapons.ts';
 import { MAPS_CATALOG } from '../../shared/maps.ts';
-import { getMapLayout } from '../../shared/mapLayouts.ts';
+import { getMapLayout, getSpiralConfig } from '../../shared/mapLayouts.ts';
 import { MinecraftHotbar } from './MinecraftHotbar.tsx';
 import { BackpackFocusCategory } from './BackpackModal.tsx';
+import { ItemThumbnail } from './ItemThumbnail.tsx';
+import { getRarityTheme } from '../game/ItemIconRegistry.ts';
 import { HUD_LAYOUT_STORAGE_KEY, HUD_OPACITY_STORAGE_KEY, loadHudLayout } from './HudEditorModal.tsx';
 
 const DEFAULT_QUICK_MESSAGES = ['Need Backup', 'Vault Open!', 'Nice Shot', 'Watch Flank', 'GG'];
@@ -444,6 +442,29 @@ export const HUD: React.FC<HUDProps> = ({
       ctx.fillRect(toX(tw.deckX - hs), toY(tw.deckZ - hs), tw.deckSize * scale, tw.deckSize * scale);
     }
 
+    // Bunker Interior Spiral Staircases
+    if (layout.spiralStairs) {
+      for (const st of layout.spiralStairs) {
+        const cfg = getSpiralConfig(st);
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.35)';
+        ctx.fillRect(
+          toX(cfg.landMinX),
+          toY(cfg.landMinZ),
+          (cfg.landMaxX - cfg.landMinX) * scale,
+          (cfg.landMaxZ - cfg.landMinZ) * scale
+        );
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.9)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(toX(st.cx), toY(st.cz), Math.max(2.4, st.outerR * scale), cfg.aStart, cfg.aStart + cfg.sweep, cfg.sweep < 0);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.95)';
+        ctx.beginPath();
+        ctx.arc(toX(st.cx), toY(st.cz), Math.max(1.2, st.innerR * scale), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
     // Boulders & Silos cover blips
     ctx.fillStyle = 'rgba(120, 113, 108, 0.55)';
     for (const lm of layout.landmarks) {
@@ -532,17 +553,21 @@ export const HUD: React.FC<HUDProps> = ({
   }, [weaponOffer, allowedOfferSlots, onAcceptWeaponOffer, onDismissWeaponOffer]);
 
   // Get weapon names for the 4 slots from player loadout
-  const slotWepIds = [
-    playerState?.loadoutSlots?.[0] ?? (playerState?.weaponSlot === 0 ? activeWeaponId : STARTER_WEAPON_ID),
-    playerState?.loadoutSlots?.[1] ?? (playerState?.weaponSlot === 1 ? activeWeaponId : STARTER_SECONDARY_ID),
-    playerState?.loadoutSlots?.[2] ?? (playerState?.weaponSlot === 2 ? activeWeaponId : STARTER_PISTOL_ID),
-    playerState?.loadoutSlots?.[3] ?? (playerState?.weaponSlot === 3 ? activeWeaponId : STARTER_MELEE_ID),
-  ];
+  const hasServerLoadout = Array.isArray(playerState?.loadoutSlots) && playerState.loadoutSlots.length === 4;
+  const activeSlotIdx = playerState?.weaponSlot ?? 0;
+  const slotWepIds = hasServerLoadout
+    ? [
+        playerState!.loadoutSlots![0] || '',
+        playerState!.loadoutSlots![1] || '',
+        playerState!.loadoutSlots![2] || '',
+        playerState!.loadoutSlots![3] || '',
+      ]
+    : [0, 1, 2, 3].map((idx) => (idx === activeSlotIdx ? activeWeaponId : ''));
   const slotWepNames = [
     slotWepIds[0] ? WEAPON_CATALOG[slotWepIds[0]]?.name || slotWepIds[0] : 'EMPTY',
     slotWepIds[1] ? WEAPON_CATALOG[slotWepIds[1]]?.name || slotWepIds[1] : 'EMPTY',
     slotWepIds[2] ? WEAPON_CATALOG[slotWepIds[2]]?.name || slotWepIds[2] : 'EMPTY',
-    slotWepIds[3] ? WEAPON_CATALOG[slotWepIds[3]]?.name || slotWepIds[3] : 'Combat Knife',
+    slotWepIds[3] ? WEAPON_CATALOG[slotWepIds[3]]?.name || slotWepIds[3] : 'EMPTY',
   ];
 
   const fireButtonNode = (
@@ -976,45 +1001,58 @@ export const HUD: React.FC<HUDProps> = ({
       )}
 
       {/* SLOT-TYPED WEAPON REPLACE OFFER PROMPT (BIG GUNS REPLACE SLOT 1 OR 2 ONLY) */}
-      {weaponOffer && (
-        <div
-          className="absolute top-[54%] left-1/2 -translate-x-1/2 bg-neutral-950/95 backdrop-blur-md border-2 border-amber-400/70 text-white rounded-2xl p-3 shadow-2xl flex flex-col gap-2 pointer-events-auto animate-fade-in z-40 min-w-[280px] max-w-[92vw]"
-          onTouchStart={(e) => e.stopPropagation()}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-mono text-[10px] font-black uppercase">
-                {weaponOffer.rarity}
-              </span>
-              <span className="text-xs font-black font-mono uppercase tracking-wide text-white">
-                SWAP FOR {weaponOffer.weaponName}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={onDismissWeaponOffer}
-              className="p-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-[10px] font-mono"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          <div className={`grid gap-1.5 ${allowedOfferSlots.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
-            {allowedOfferSlots.map((slotIdx) => (
-              <button
-                key={slotIdx}
-                type="button"
-                onClick={() => onAcceptWeaponOffer?.(slotIdx)}
-                className="px-2.5 py-1.5 rounded-xl bg-neutral-900 hover:bg-amber-500 hover:text-black border border-white/15 text-left transition active:scale-95 font-mono"
-              >
-                <div className="text-[9px] font-black opacity-75">
-                  [{slotIdx + 1}] {slotIdx === 0 ? 'PRIMARY' : slotIdx === 1 ? 'SECONDARY' : slotIdx === 2 ? 'SIDEARM' : 'MELEE'}
+      {weaponOffer && (() => {
+        const offerRarity = getRarityTheme(weaponOffer.rarity);
+        return (
+          <div
+            className={`absolute top-[52%] left-1/2 -translate-x-1/2 bg-neutral-950/95 backdrop-blur-md border-2 ${offerRarity.borderClass} ${offerRarity.glowClass} text-white rounded-2xl p-3 shadow-2xl flex flex-col gap-2 pointer-events-auto animate-fade-in z-40 min-w-[290px] max-w-[92vw]`}
+            onTouchStart={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className={`w-10 h-10 rounded-xl bg-neutral-900 border ${offerRarity.borderClass} flex items-center justify-center shrink-0`}>
+                  <ItemThumbnail itemId={weaponOffer.weaponId} size="md" />
                 </div>
-                <div className="text-[11px] font-bold truncate">{slotWepNames[slotIdx]}</div>
+                <div className="flex flex-col min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className={`px-1.5 py-0.5 rounded bg-black/60 border ${offerRarity.borderClass} ${offerRarity.textClass} font-mono text-[9px] font-black uppercase`}>
+                      {offerRarity.symbol} {offerRarity.label}
+                    </span>
+                    <span className="text-[9px] font-mono text-neutral-400 uppercase">
+                      {weaponOffer.category.replace('_', ' ')}
+                    </span>
+                  </div>
+                  <span className="text-xs font-black font-mono uppercase tracking-wide text-white truncate">
+                    SWAP FOR {weaponOffer.weaponName}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onDismissWeaponOffer}
+                className="p-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-[10px] font-mono shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
               </button>
-            ))}
+            </div>
+            <div className={`grid gap-1.5 ${allowedOfferSlots.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
+              {allowedOfferSlots.map((slotIdx) => (
+                <button
+                  key={slotIdx}
+                  type="button"
+                  onClick={() => onAcceptWeaponOffer?.(slotIdx)}
+                  className="px-2.5 py-1.5 rounded-xl bg-neutral-900 hover:bg-amber-500 hover:text-black border border-white/15 text-left transition active:scale-95 font-mono"
+                >
+                  <div className="text-[9px] font-black opacity-75">
+                    [{slotIdx + 1}] {slotIdx === 0 ? 'PRIMARY' : slotIdx === 1 ? 'SECONDARY' : slotIdx === 2 ? 'SIDEARM' : 'MELEE'}
+                  </div>
+                  <div className="text-[11px] font-bold truncate">{slotWepNames[slotIdx]}</div>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* LOWER LEFT: VIRTUAL JOYSTICK & STANCE BUTTONS */}
       <div

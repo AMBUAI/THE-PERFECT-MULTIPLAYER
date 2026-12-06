@@ -115,6 +115,7 @@ export default function App() {
   const [remainingTime, setRemainingTime] = useState(300);
   const [rankings, setRankings] = useState<MatchRankingRow[]>([]);
   const [livePlayers, setLivePlayers] = useState<PlayerNetworkState[]>([]);
+  const [localPlayerState, setLocalPlayerState] = useState<PlayerNetworkState | null>(null);
   const [isScoreboardOpen, setIsScoreboardOpen] = useState(false);
   const [isBackpackOpen, setIsBackpackOpen] = useState(false);
   const [backpackFocusCategory, setBackpackFocusCategory] = useState<BackpackFocusCategory | null>(null);
@@ -161,7 +162,7 @@ export default function App() {
   gameStateRef.current = gameState;
   const currentRoomRef = useRef(currentRoom);
   currentRoomRef.current = currentRoom;
-  const pendingMatchInitRef = useRef<{ mapId: MapId; practiceMode: boolean } | null>(null);
+  const pendingMatchInitRef = useRef<{ mapId: MapId; practiceMode: boolean; initialPlayer?: PlayerNetworkState } | null>(null);
   const [matchInitNonce, setMatchInitNonce] = useState(0);
   const matchViewport = useMatchViewport();
 
@@ -297,8 +298,9 @@ export default function App() {
         if (isResumingSameMatch) {
           return;
         }
+        const myInitialPlayer = room.players?.[profileRef.current.id];
         if (room.status === 'playing') {
-          enterMatchScene(room.selectedMap, false);
+          enterMatchScene(room.selectedMap, false, myInitialPlayer);
         } else if (room.status === 'ended') {
           setGameState('results');
         } else {
@@ -327,7 +329,7 @@ export default function App() {
         setBackpackFocusCategory(null);
         setWeaponOffer(null);
         setKillFeed([]);
-        enterMatchScene(mapId, false);
+        enterMatchScene(mapId, false, room.players?.[profileRef.current.id]);
       },
       onGameSnapshot: (players, loot, destructibles, bunker, snapshotRemainingTime, activeZones) => {
         if (isPracticeModeRef.current) return;
@@ -336,8 +338,11 @@ export default function App() {
         }
         setLivePlayers(players);
         const me = players.find((pl) => pl.id === profileRef.current.id);
-        if (me?.weaponId) {
-          setEquippedWeaponId(me.weaponId);
+        if (me) {
+          setLocalPlayerState(me);
+          if (me.weaponId) {
+            setEquippedWeaponId(me.weaponId);
+          }
         }
         if (gameEngineRef.current) {
           gameEngineRef.current.handleGameSnapshot(players, loot, destructibles, bunker, activeZones);
@@ -379,6 +384,7 @@ export default function App() {
       },
       onPlayerRespawned: (player) => {
         if (player.id === profileRef.current.id) {
+          setLocalPlayerState(player);
           setWeaponOffer(null);
           if (player.weaponId) {
             setEquippedWeaponId(player.weaponId);
@@ -556,6 +562,7 @@ export default function App() {
     setIsKeypadOpen(false);
     setIsHudEditorOpen(false);
     setWeaponOffer(null);
+    setLocalPlayerState(null);
     setRankings(finalRankings);
 
     if (recordOnlineStats) {
@@ -582,8 +589,16 @@ export default function App() {
     }, 1600);
   };
 
-  const enterMatchScene = (mapId: MapId, practiceMode: boolean = false) => {
-    pendingMatchInitRef.current = { mapId, practiceMode };
+  const enterMatchScene = (mapId: MapId, practiceMode: boolean = false, initialPlayer?: PlayerNetworkState) => {
+    pendingMatchInitRef.current = { mapId, practiceMode, initialPlayer };
+    if (initialPlayer) {
+      setLocalPlayerState(initialPlayer);
+      if (initialPlayer.weaponId) {
+        setEquippedWeaponId(initialPlayer.weaponId);
+      }
+    } else {
+      setLocalPlayerState(null);
+    }
     setGameState('playing');
     setMatchInitNonce((n) => n + 1);
     setActiveModal(null);
@@ -600,7 +615,7 @@ export default function App() {
     if (!pending || !mountEl) return;
     pendingMatchInitRef.current = null;
 
-    const { mapId, practiceMode } = pending;
+    const { mapId, practiceMode, initialPlayer } = pending;
 
     if (!gameEngineRef.current) {
       const engine = new GameEngine(mountEl, {
@@ -671,6 +686,9 @@ export default function App() {
       gameEngineRef.current.setOverlayOpen(false);
       gameEngineRef.current.setLocalOutfit(profileRef.current.outfit);
       gameEngineRef.current.loadMap(mapId, [], []);
+      if (initialPlayer && !practiceMode) {
+        gameEngineRef.current.seedInitialPlayerState(initialPlayer);
+      }
     }
 
     if (practiceMode) {
@@ -683,7 +701,10 @@ export default function App() {
             setRemainingTime(remSec);
             setLivePlayers(players);
             const me = players.find((pl) => pl.id === profileRef.current.id);
-            if (me?.weaponId) setEquippedWeaponId(me.weaponId);
+            if (me) {
+              setLocalPlayerState(me);
+              if (me.weaponId) setEquippedWeaponId(me.weaponId);
+            }
             gameEngineRef.current?.handleGameSnapshot(players, loot, destructibles, bunker, zones);
           },
           onKillEvent: (event) => {
@@ -706,6 +727,7 @@ export default function App() {
           },
           onPlayerRespawned: (player) => {
             if (player.id === profileRef.current.id) {
+              setLocalPlayerState(player);
               setWeaponOffer(null);
               if (player.weaponId) setEquippedWeaponId(player.weaponId);
             }
@@ -827,6 +849,7 @@ export default function App() {
     networkClientRef.current?.leaveRoom();
     setCurrentRoom(null);
     setLivePlayers([]);
+    setLocalPlayerState(null);
     setEnemyMarkers([]);
     setFlashIntensity(0);
     setIsKeypadOpen(false);
@@ -860,7 +883,7 @@ export default function App() {
         {gameState === 'playing' && (
           <HUD
             compact={matchViewport.isCompactViewport}
-            playerState={gameEngineRef.current?.localState ?? null}
+            playerState={localPlayerState ?? gameEngineRef.current?.localState ?? null}
           equippedWeaponId={equippedWeaponId}
           mapId={isPracticeMode ? practiceMapId : currentRoom?.selectedMap || 'military_base'}
           remainingSeconds={remainingTime}
@@ -966,7 +989,7 @@ export default function App() {
       {/* MINECRAFT-STYLE VIRTUAL BACKPACK MODAL */}
       {gameState === 'playing' && isBackpackOpen && (
         <BackpackModal
-          playerState={gameEngineRef.current?.localState ?? null}
+          playerState={localPlayerState ?? gameEngineRef.current?.localState ?? null}
           equippedWeaponId={equippedWeaponId}
           initialFocusCategory={backpackFocusCategory}
           onSwitchWeaponSlot={(slot) => gameEngineRef.current?.switchWeaponSlot(slot)}

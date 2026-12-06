@@ -23,6 +23,9 @@ import {
   getValidSlotsForWeapon,
   rollRandomAttachment,
   rollWeightedRarity,
+  STARTER_MELEE_ID,
+  STARTER_PISTOL_ID,
+  STARTER_SECONDARY_ID,
   STARTER_WEAPON_ID,
   WEAPON_CATALOG,
 } from '../../shared/weapons.ts';
@@ -234,36 +237,16 @@ export class OfflinePracticeSession {
     const keycardChestId = supplyBoxes[0]?.id;
     const clueChestId = supplyBoxes[1]?.id || supplyBoxes[0]?.id;
 
+    const usedWeaponIds = new Set<string>();
     for (const def of [...this.layout.worldChests, ...this.layout.bunkerChests]) {
       this.chestDefs.set(def.id, def);
-      const rolled = generateChestLootContents(def.containerType, def.bunkerArchetype, puzzleCode);
-      chests[def.id] = {
-        id: def.id,
-        containerType: def.containerType,
-        zone: def.zone,
-        name: rolled.name,
-        rarity: rolled.rarity,
-        isOpen: false,
-        locked: false,
-        rewardWeaponId: rolled.rewardWeaponId,
-        rewardWeaponClaimed: !rolled.rewardWeaponId,
-        rewardAmmo: rolled.rewardAmmo,
-        rewardMedkits: rolled.rewardMedkits,
-        rewardGrenades: rolled.rewardGrenades,
-        rewardFoodId: rolled.rewardFoodId,
-        rewardFoodCount: rolled.rewardFoodCount,
-        rewardKeycard: def.id === keycardChestId ? true : rolled.rewardKeycard,
-        rewardClueCode: def.id === clueChestId && def.id !== keycardChestId ? puzzleCode : rolled.rewardClueCode,
-        rewardAttachment:
-          def.containerType === 'weapon_case' || def.containerType === 'armory_stash' || Math.random() < 0.35
-            ? rollRandomAttachment()
-            : undefined,
-        suppliesClaimed: false,
-        x: def.x,
-        y: def.y,
-        z: def.z,
-        rotY: def.rotY,
-      };
+      chests[def.id] = this.createChestFromDef(
+        def,
+        puzzleCode,
+        def.id === keycardChestId,
+        def.id === clueChestId && def.id !== keycardChestId,
+        usedWeaponIds
+      );
     }
 
     this.bunker = {
@@ -294,20 +277,64 @@ export class OfflinePracticeSession {
     }));
 
     this.loot = [];
+    const usedGroundWeapons = new Set<string>();
     const spawnCoords = this.layout.safeSpawns.slice(0, 14);
     for (let i = 0; i < spawnCoords.length; i++) {
       const [sx, sy, sz] = spawnCoords[i];
       const offsetX = sx + (i % 2 === 0 ? 1.8 : -1.8);
       const offsetZ = sz + (i % 3 === 0 ? 1.8 : -1.5);
-      this.loot.push(this.createGroundLoot(offsetX, sy, offsetZ));
+      this.loot.push(this.createGroundLoot(offsetX, sy, offsetZ, usedGroundWeapons));
     }
   }
 
-  private createGroundLoot(x: number, y: number, z: number): LootItemNetwork {
+  private createChestFromDef(
+    def: ChestSpawnDef,
+    puzzleCode: string,
+    forceKeycard: boolean,
+    forceClue: boolean,
+    usedWeaponIds?: Set<string>
+  ): BunkerChestState {
+    const rolled = generateChestLootContents(def.containerType, def.bunkerArchetype, puzzleCode, usedWeaponIds);
+    return {
+      id: def.id,
+      containerType: def.containerType,
+      zone: def.zone,
+      name: rolled.name,
+      rarity: rolled.rarity,
+      isOpen: false,
+      locked: false,
+      rewardWeaponId: rolled.rewardWeaponId,
+      rewardWeaponClaimed: !rolled.rewardWeaponId,
+      rewardAmmo: rolled.rewardAmmo,
+      rewardMedkits: rolled.rewardMedkits,
+      rewardGrenades: rolled.rewardGrenades,
+      rewardFoodId: rolled.rewardFoodId,
+      rewardFoodCount: rolled.rewardFoodCount,
+      rewardKeycard: forceKeycard ? true : rolled.rewardKeycard,
+      rewardClueCode: forceClue && !forceKeycard ? puzzleCode : rolled.rewardClueCode,
+      rewardAttachment:
+        def.containerType === 'weapon_case' || def.containerType === 'armory_stash' || Math.random() < 0.35
+          ? rollRandomAttachment()
+          : undefined,
+      suppliesClaimed: false,
+      x: def.x,
+      y: def.y,
+      z: def.z,
+      rotY: def.rotY,
+    };
+  }
+
+  private createGroundLoot(
+    x: number,
+    y: number,
+    z: number,
+    usedGroundWeapons?: Set<string>
+  ): LootItemNetwork {
     const id = `practice_loot_${this.nextLootSeq++}`;
     const roll = Math.random();
     if (roll < 0.32) {
-      const wep = getRandomWeightedWeapon();
+      const wep = getRandomWeightedWeapon({ excludeIds: usedGroundWeapons });
+      usedGroundWeapons?.add(wep.id);
       return {
         id,
         type: 'weapon',
@@ -826,12 +853,18 @@ export class OfflinePracticeSession {
       return;
     }
 
-    if (interactionType === 'open_chest') {
+    if (interactionType === 'open_chest' || interactionType === 'claim_chest_weapon') {
       const chest = this.bunker.chests[targetId];
       if (!chest) return;
-      if (!chest.isOpen) {
+      const firstOpen = !chest.isOpen;
+      const gained: string[] = [];
+
+      if (firstOpen) {
         chest.isOpen = true;
-        const gained: string[] = [];
+        chest.suppliesClaimed = true;
+        const def = this.chestDefs.get(chest.id);
+        chest.respawnAt = Date.now() + (def?.respawnSeconds || 50) * 1000;
+
         if (chest.rewardAmmo && me.loadoutSlots) {
           const sa = this.slotAmmo.get(me.id)?.[me.weaponSlot];
           if (sa) {
@@ -849,7 +882,11 @@ export class OfflinePracticeSession {
           const bonusT: ThrowableType[] = ['frag', 'smoke', 'flash', 'molotov'];
           const t = bonusT[Math.floor(Math.random() * bonusT.length)];
           me.throwables[t] = (me.throwables[t] || 0) + chest.rewardGrenades;
-          me.grenades = (me.throwables.frag || 0) + (me.throwables.smoke || 0) + (me.throwables.flash || 0) + (me.throwables.molotov || 0);
+          me.grenades =
+            (me.throwables.frag || 0) +
+            (me.throwables.smoke || 0) +
+            (me.throwables.flash || 0) +
+            (me.throwables.molotov || 0);
           gained.push(`+${chest.rewardGrenades} ${t.toUpperCase()}`);
         }
         if (chest.rewardFoodId) {
@@ -878,35 +915,64 @@ export class OfflinePracticeSession {
             gained.push(ATTACHMENT_CATALOG[chest.rewardAttachment].shortName);
           }
         }
+      }
+
+      let weaponOfferPrompt: WeaponOfferPrompt | undefined;
+      if (chest.rewardWeaponId && !chest.rewardWeaponClaimed) {
+        const rewardWep = WEAPON_CATALOG[chest.rewardWeaponId] || WEAPON_CATALOG[STARTER_WEAPON_ID];
+        const slots: [string, string, string, string] = me.loadoutSlots || [
+          STARTER_WEAPON_ID,
+          STARTER_SECONDARY_ID,
+          STARTER_PISTOL_ID,
+          STARTER_MELEE_ID,
+        ];
+        const allowedSlots = getValidSlotsForWeapon(rewardWep.category);
+        const existingSlot = allowedSlots.find((s) => slots[s] === rewardWep.id);
+        const emptySlot = allowedSlots.find((s) => !slots[s]);
+        const explicitSlot =
+          typeof targetSlot === 'number' && allowedSlots.includes(targetSlot) ? targetSlot : undefined;
+
+        if (existingSlot !== undefined) {
+          chest.rewardWeaponClaimed = true;
+          const sa = this.slotAmmo.get(me.id)?.[existingSlot];
+          if (sa) sa.reserve += rewardWep.magazineSize;
+          if (me.weaponSlot === existingSlot && sa) me.reserveAmmo = sa.reserve;
+          gained.push(`+${rewardWep.magazineSize} ${rewardWep.name} Ammo`);
+        } else if (explicitSlot !== undefined || emptySlot !== undefined) {
+          const chosen = explicitSlot !== undefined ? explicitSlot : emptySlot!;
+          this.equipWeaponIntoSlot(me, rewardWep.id, chosen);
+          chest.rewardWeaponClaimed = true;
+          gained.push(`${rewardWep.name} [Slot ${chosen + 1}]`);
+        } else {
+          weaponOfferPrompt = {
+            sourceType: 'chest',
+            sourceId: chest.id,
+            weaponId: rewardWep.id,
+            weaponName: rewardWep.name,
+            category: rewardWep.category,
+            rarity: rewardWep.rarity,
+            slotsFull: true,
+          };
+        }
+      }
+
+      if (firstOpen) {
         const rewardWep = chest.rewardWeaponId ? WEAPON_CATALOG[chest.rewardWeaponId] : undefined;
         this.callbacks.onChestOpened(chest.id, rewardWep?.name || chest.name, chest.rarity, me.nickname);
-        this.callbacks.onLootFeedback({
-          message: `Opened ${chest.name}`,
-          rarity: chest.rarity,
-          items: gained,
-          chestId: chest.id,
-          weaponOffer: rewardWep
-            ? {
-                sourceType: 'chest',
-                sourceId: chest.id,
-                weaponId: rewardWep.id,
-                weaponName: rewardWep.name,
-                category: rewardWep.category,
-                rarity: rewardWep.rarity,
-                slotsFull: true,
-              }
-            : undefined,
-        });
-        this.emitSnapshot();
       }
-      return;
-    }
 
-    if (interactionType === 'claim_chest_weapon') {
-      const chest = this.bunker.chests[targetId];
-      if (!chest || !chest.rewardWeaponId || chest.rewardWeaponClaimed) return;
-      this.equipWeaponIntoSlot(me, chest.rewardWeaponId, targetSlot);
-      chest.rewardWeaponClaimed = true;
+      this.callbacks.onLootFeedback({
+        message:
+          gained.length > 0
+            ? `${chest.name}: ${gained.join(' · ')}`
+            : weaponOfferPrompt
+            ? `${chest.name}: Swap for ${weaponOfferPrompt.weaponName}`
+            : `${chest.name} already looted`,
+        rarity: chest.rarity,
+        items: gained,
+        chestId: chest.id,
+        weaponOffer: weaponOfferPrompt,
+      });
       this.emitSnapshot();
       return;
     }
@@ -1054,7 +1120,7 @@ export class OfflinePracticeSession {
   }
 
   private respawnPlayerInstant(player: PlayerNetworkState, notify: boolean) {
-    const newLoadout = generateRandomPlayerLoadout();
+    const newLoadout = generateRandomPlayerLoadout(player.loadoutSlots);
     const primary = WEAPON_CATALOG[newLoadout[0]] || WEAPON_CATALOG[STARTER_WEAPON_ID];
     const [sx, sy, sz] = this.pickRandomSpawn(player.id);
     player.x = sx;
@@ -1109,6 +1175,26 @@ export class OfflinePracticeSession {
         pl.ammo = sa.ammo;
         pl.reserveAmmo = sa.reserve;
         pl.isReloading = false;
+      }
+    }
+
+    // Chest respawn cooldowns (exclude currently active chest weapons so respawned containers roll fresh guns)
+    for (const [chestId, chest] of Object.entries(this.bunker.chests)) {
+      if (chest.isOpen && chest.respawnAt && now >= chest.respawnAt) {
+        const def = this.chestDefs.get(chestId);
+        if (def) {
+          const activeChestWeaponIds = new Set<string>();
+          for (const other of Object.values(this.bunker.chests)) {
+            if (other.rewardWeaponId) activeChestWeaponIds.add(other.rewardWeaponId);
+          }
+          this.bunker.chests[chestId] = this.createChestFromDef(
+            def,
+            this.bunker.puzzleCode,
+            false,
+            false,
+            activeChestWeaponIds
+          );
+        }
       }
     }
 

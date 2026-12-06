@@ -62,6 +62,7 @@ export interface AuthoredStructurePart {
   collides?: boolean;
   castShadow?: boolean;
   kind?: 'shipping_container';
+  isRoof?: boolean;
 }
 
 export interface WatchtowerDef {
@@ -95,6 +96,21 @@ export interface LadderDef {
   minY: number;
   maxY: number;
   facingYaw: number;
+}
+
+export type SpiralLandingQuadrant = 'nw' | 'ne' | 'sw' | 'se';
+
+export interface SpiralStaircaseDef {
+  id: string;
+  cx: number;
+  cz: number;
+  innerR: number;
+  outerR: number;
+  yBottom: number;
+  yTop: number;
+  stepCount: number;
+  material: StructureMaterialType;
+  landingQuadrant: SpiralLandingQuadrant;
 }
 
 export interface ZoneLabelDef {
@@ -153,6 +169,7 @@ export interface MapLayoutSpec {
   floorSlabs?: Array<{ x: number; z: number; w: number; d: number; material: StructureMaterialType }>;
   roads: RoadSegmentDef[];
   ladders: LadderDef[];
+  spiralStairs?: SpiralStaircaseDef[];
   zones: ZoneLabelDef[];
   structures: AuthoredStructurePart[];
   watchtowers: WatchtowerDef[];
@@ -220,6 +237,7 @@ function buildHollowWing(opts: {
   h: number;
   wallMat: StructureMaterialType;
   roof?: boolean;
+  roofOpening?: { minX: number; maxX: number; minZ: number; maxZ: number };
   openNorth?: boolean;
   openSouth?: boolean;
   openEast?: boolean;
@@ -227,7 +245,7 @@ function buildHollowWing(opts: {
   doors?: WingDoorGap[];
   windows?: WingWindowGap[];
 }): { parts: AuthoredStructurePart[]; destructibles: DestructibleSpawnDef[] } {
-  const { idPrefix, cx, cz, w, d, h, wallMat, roof = true, doors = [], windows = [] } = opts;
+  const { idPrefix, cx, cz, w, d, h, wallMat, roof = true, roofOpening, doors = [], windows = [] } = opts;
   const parts: AuthoredStructurePart[] = [];
   const destructibles: DestructibleSpawnDef[] = [];
   const t = 1.0;
@@ -373,16 +391,49 @@ function buildHollowWing(opts: {
   if (!opts.openWest) buildSideWall('west');
 
   if (roof) {
-    parts.push({
-      x: cx,
-      y: h + 0.25,
-      z: cz,
-      w: w + 0.8,
-      h: 0.5,
-      d: d + 0.8,
-      material: wallMat,
-      collides: true,
-    });
+    const rMinX = cx - (w + 0.8) / 2;
+    const rMaxX = cx + (w + 0.8) / 2;
+    const rMinZ = cz - (d + 0.8) / 2;
+    const rMaxZ = cz + (d + 0.8) / 2;
+    if (roofOpening) {
+      const oMinX = Math.max(rMinX, roofOpening.minX);
+      const oMaxX = Math.min(rMaxX, roofOpening.maxX);
+      const oMinZ = Math.max(rMinZ, roofOpening.minZ);
+      const oMaxZ = Math.min(rMaxZ, roofOpening.maxZ);
+      const addRoofSlab = (x0: number, x1: number, z0: number, z1: number) => {
+        const sw = x1 - x0;
+        const sd = z1 - z0;
+        if (sw < 0.25 || sd < 0.25) return;
+        parts.push({
+          x: (x0 + x1) / 2,
+          y: h + 0.25,
+          z: (z0 + z1) / 2,
+          w: sw,
+          h: 0.5,
+          d: sd,
+          material: wallMat,
+          collides: true,
+          isRoof: true,
+        });
+      };
+      // Split roof cleanly around stairwell cutout (North, South, West-mid, East-mid)
+      addRoofSlab(rMinX, rMaxX, rMinZ, oMinZ);
+      addRoofSlab(rMinX, rMaxX, oMaxZ, rMaxZ);
+      addRoofSlab(rMinX, oMinX, oMinZ, oMaxZ);
+      addRoofSlab(oMaxX, rMaxX, oMinZ, oMaxZ);
+    } else {
+      parts.push({
+        x: cx,
+        y: h + 0.25,
+        z: cz,
+        w: w + 0.8,
+        h: 0.5,
+        d: d + 0.8,
+        material: wallMat,
+        collides: true,
+        isRoof: true,
+      });
+    }
   }
 
   return { parts, destructibles };
@@ -511,6 +562,7 @@ function buildMilitaryBaseRaw(): Omit<MapLayoutSpec, 'colliders' | 'walkables'> 
     d: 32,
     h: 4.6,
     wallMat: 'concrete',
+    roofOpening: { minX: -33.4, maxX: -27.6, minZ: -1.4, maxZ: 4.4 },
     doors: [
       { side: 'east', offset: -5.75, width: 4.0, hasDoor: true, doorId: 'door_barracks_e1' },
       { side: 'east', offset: 5.75, width: 4.0, hasDoor: true, doorId: 'door_barracks_e2' },
@@ -591,9 +643,21 @@ function buildMilitaryBaseRaw(): Omit<MapLayoutSpec, 'colliders' | 'walkables'> 
     { x: 0, z: 16, w: 164, d: 7.0, surface: 'dirt' },
   ];
 
-  const ladders: LadderDef[] = [
-    { id: 'lad_barracks_w', x: -41, z: 6.5, minY: 0, maxY: 5.1, facingYaw: 0 },
-    { id: 'lad_armory_e', x: 41, z: 6.5, minY: 0, maxY: 5.5, facingYaw: 0 },
+  const ladders: LadderDef[] = [];
+
+  const spiralStairs: SpiralStaircaseDef[] = [
+    {
+      id: 'spiral_barracks_w',
+      cx: -30.5,
+      cz: 1.5,
+      innerR: 0.65,
+      outerR: 2.9,
+      yBottom: 0,
+      yTop: 5.1,
+      stepCount: 22,
+      material: 'concrete',
+      landingQuadrant: 'nw',
+    },
   ];
 
   const safeSpawns: Array<[number, number, number]> = [
@@ -676,6 +740,7 @@ function buildMilitaryBaseRaw(): Omit<MapLayoutSpec, 'colliders' | 'walkables'> 
     ],
     roads,
     ladders,
+    spiralStairs,
     zones: [
       { name: 'West Barracks', x: -41, z: -10 },
       { name: 'East Armory', x: 41, z: -10 },
@@ -712,6 +777,7 @@ function buildAbandonedCityRaw(): Omit<MapLayoutSpec, 'colliders' | 'walkables'>
     d: 26,
     h: 5.2,
     wallMat: 'brick',
+    roofOpening: { minX: -52.7, maxX: -46.9, minZ: -22.4, maxZ: -16.6 },
     doors: [
       { side: 'east', offset: 0, width: 4.0, hasDoor: true, doorId: 'door_apt_lobby' },
       { side: 'south', offset: -4, width: 4.0, hasDoor: true, doorId: 'door_apt_street' },
@@ -809,9 +875,21 @@ function buildAbandonedCityRaw(): Omit<MapLayoutSpec, 'colliders' | 'walkables'>
     { x: 66, z: 0, w: 6.5, d: 150, surface: 'dirt' },
   ];
 
-  const ladders: LadderDef[] = [
-    { id: 'lad_apt_roof', x: -40, z: -14.5, minY: 0, maxY: 5.7, facingYaw: 0 },
-    { id: 'lad_precinct_roof', x: 40, z: -13.5, minY: 0, maxY: 5.5, facingYaw: 0 },
+  const ladders: LadderDef[] = [];
+
+  const spiralStairs: SpiralStaircaseDef[] = [
+    {
+      id: 'spiral_apt_w',
+      cx: -49.8,
+      cz: -19.5,
+      innerR: 0.65,
+      outerR: 2.9,
+      yBottom: 0,
+      yTop: 5.7,
+      stepCount: 24,
+      material: 'concrete',
+      landingQuadrant: 'ne',
+    },
   ];
 
   const safeSpawns: Array<[number, number, number]> = [
@@ -879,6 +957,7 @@ function buildAbandonedCityRaw(): Omit<MapLayoutSpec, 'colliders' | 'walkables'>
     ],
     roads,
     ladders,
+    spiralStairs,
     zones: [
       { name: 'Apartment Block', x: -40, z: -28 },
       { name: 'Precinct Hall', x: 40, z: -26 },
@@ -913,6 +992,7 @@ function buildDesertOutpostRaw(): Omit<MapLayoutSpec, 'colliders' | 'walkables'>
     d: 26,
     h: 4.5,
     wallMat: 'sandbag',
+    roofOpening: { minX: -43.4, maxX: -37.6, minZ: -23.4, maxZ: -17.6 },
     doors: [
       { side: 'east', offset: 0, width: 4.5, hasDoor: true, doorId: 'door_do_comms' },
       { side: 'north', offset: 0, width: 4.5 },
@@ -970,9 +1050,21 @@ function buildDesertOutpostRaw(): Omit<MapLayoutSpec, 'colliders' | 'walkables'>
     { x: 0, z: 30, w: 146, d: 7.5, surface: 'dirt' },
   ];
 
-  const ladders: LadderDef[] = [
-    { id: 'lad_do_citadel', x: 48, z: -7.5, minY: 0, maxY: 5.5, facingYaw: Math.PI },
-    { id: 'lad_do_comms', x: -48, z: -25.5, minY: 0, maxY: 5.0, facingYaw: Math.PI },
+  const ladders: LadderDef[] = [];
+
+  const spiralStairs: SpiralStaircaseDef[] = [
+    {
+      id: 'spiral_do_comms',
+      cx: -40.5,
+      cz: -20.5,
+      innerR: 0.65,
+      outerR: 2.9,
+      yBottom: 0,
+      yTop: 5.0,
+      stepCount: 22,
+      material: 'concrete',
+      landingQuadrant: 'sw',
+    },
   ];
 
   const safeSpawns: Array<[number, number, number]> = [
@@ -1039,6 +1131,7 @@ function buildDesertOutpostRaw(): Omit<MapLayoutSpec, 'colliders' | 'walkables'>
     ],
     roads,
     ladders,
+    spiralStairs,
     zones: [
       { name: 'Comms Citadel', x: -48, z: -12 },
       { name: 'East Redoubt', x: 48, z: 8 },
@@ -1229,6 +1322,7 @@ function buildSnowBaseRaw(): Omit<MapLayoutSpec, 'colliders' | 'walkables'> {
     d: 24,
     h: 4.8,
     wallMat: 'concrete',
+    roofOpening: { minX: -58.4, maxX: -52.6, minZ: -13.4, maxZ: -7.6 },
     doors: [
       { side: 'east', offset: 0, width: 4.2, hasDoor: true, doorId: 'door_sb_lab_e' },
       { side: 'south', offset: 0, width: 4.2, hasDoor: true, doorId: 'door_sb_lab_s' },
@@ -1276,9 +1370,21 @@ function buildSnowBaseRaw(): Omit<MapLayoutSpec, 'colliders' | 'walkables'> {
     { x: 0, z: 20, w: 168, d: 12.0, surface: 'asphalt' },
   ];
 
-  const ladders: LadderDef[] = [
-    { id: 'lad_sb_lab', x: -46, z: -5.5, minY: 0, maxY: 5.3, facingYaw: 0 },
-    { id: 'lad_sb_hangar', x: 48, z: -1.5, minY: 0, maxY: 6.0, facingYaw: 0 },
+  const ladders: LadderDef[] = [];
+
+  const spiralStairs: SpiralStaircaseDef[] = [
+    {
+      id: 'spiral_sb_lab',
+      cx: -55.5,
+      cz: -10.5,
+      innerR: 0.65,
+      outerR: 2.9,
+      yBottom: 0,
+      yTop: 5.3,
+      stepCount: 22,
+      material: 'metal',
+      landingQuadrant: 'ne',
+    },
   ];
 
   const safeSpawns: Array<[number, number, number]> = [
@@ -1337,6 +1443,7 @@ function buildSnowBaseRaw(): Omit<MapLayoutSpec, 'colliders' | 'walkables'> {
     ],
     roads,
     ladders,
+    spiralStairs,
     zones: [
       { name: 'Cryo Lab', x: -46, z: -18 },
       { name: 'Cryo Hangar', x: 48, z: -16 },
@@ -1373,6 +1480,7 @@ function buildArmyTrenchRaw(): Omit<MapLayoutSpec, 'colliders' | 'walkables'> {
     d: 22,
     h: 3.8,
     wallMat: 'wood',
+    roofOpening: { minX: -46.4, maxX: -40.6, minZ: -17.4, maxZ: -11.6 },
     doors: [
       { side: 'east', offset: 0, width: 4.0, hasDoor: true, doorId: 'door_at_west' },
       { side: 'south', offset: 0, width: 4.0 },
@@ -1432,9 +1540,21 @@ function buildArmyTrenchRaw(): Omit<MapLayoutSpec, 'colliders' | 'walkables'> {
     { x: 0, z: 26, w: 152, d: 6.5, surface: 'dirt' },
   ];
 
-  const ladders: LadderDef[] = [
-    { id: 'lad_at_w', x: -50, z: 3.5, minY: 0, maxY: 4.3, facingYaw: 0 },
-    { id: 'lad_at_e', x: 50, z: 3.5, minY: 0, maxY: 4.3, facingYaw: 0 },
+  const ladders: LadderDef[] = [];
+
+  const spiralStairs: SpiralStaircaseDef[] = [
+    {
+      id: 'spiral_at_w',
+      cx: -43.5,
+      cz: -14.5,
+      innerR: 0.65,
+      outerR: 2.9,
+      yBottom: 0,
+      yTop: 4.3,
+      stepCount: 20,
+      material: 'wood',
+      landingQuadrant: 'sw',
+    },
   ];
 
   const safeSpawns: Array<[number, number, number]> = [
@@ -1494,6 +1614,7 @@ function buildArmyTrenchRaw(): Omit<MapLayoutSpec, 'colliders' | 'walkables'> {
     ],
     roads,
     ladders,
+    spiralStairs,
     zones: [
       { name: 'West Dugout', x: -50, z: -8 },
       { name: 'East Dugout', x: 50, z: -8 },
@@ -1927,6 +2048,7 @@ function buildUndergroundBunkerRaw(): Omit<MapLayoutSpec, 'colliders' | 'walkabl
     d: 30,
     h: 5.0,
     wallMat: 'concrete',
+    roofOpening: { minX: -57.4, maxX: -51.6, minZ: -2.4, maxZ: 3.4 },
     doors: [
       { side: 'east', offset: -6, width: 4.5, hasDoor: true, doorId: 'door_ub_r1' },
       { side: 'east', offset: 6, width: 4.5, hasDoor: true, doorId: 'door_ub_r2' },
@@ -1978,9 +2100,21 @@ function buildUndergroundBunkerRaw(): Omit<MapLayoutSpec, 'colliders' | 'walkabl
     { x: 0, z: -26, w: 148, d: 6.5, surface: 'grate' },
   ];
 
-  const ladders: LadderDef[] = [
-    { id: 'lad_ub_reactor', x: -46, z: 5.5, minY: 0, maxY: 5.5, facingYaw: 0 },
-    { id: 'lad_ub_ctrl', x: 46, z: 5.5, minY: 0, maxY: 5.5, facingYaw: 0 },
+  const ladders: LadderDef[] = [];
+
+  const spiralStairs: SpiralStaircaseDef[] = [
+    {
+      id: 'spiral_ub_reactor',
+      cx: -54.5,
+      cz: 0.5,
+      innerR: 0.65,
+      outerR: 2.9,
+      yBottom: 0,
+      yTop: 5.5,
+      stepCount: 24,
+      material: 'metal',
+      landingQuadrant: 'ne',
+    },
   ];
 
   const safeSpawns: Array<[number, number, number]> = [
@@ -2036,6 +2170,7 @@ function buildUndergroundBunkerRaw(): Omit<MapLayoutSpec, 'colliders' | 'walkabl
     ],
     roads,
     ladders,
+    spiralStairs,
     zones: [
       { name: 'Reactor Wing', x: -46, z: -10 },
       { name: 'Control Bay', x: 46, z: -10 },
@@ -2192,9 +2327,9 @@ export function getMapLayout(mapId: MapId, bunkerIsOpen: boolean): MapLayoutSpec
   const walkables: WalkableSurface[] = [
     { id: 'bunker_floor', minX: bb.minX + 0.8, maxX: bb.maxX - 0.8, minZ: bb.minZ + 1.2, maxZ: bb.maxZ - 0.5, yStart: 0.2, yEnd: 0.2 },
   ];
-  // Building roofs reachable by ladder become walkable rooftops
+  // Building roofs (including split roof strips around interior stairwell cutouts)
   for (const part of raw.structures) {
-    if (part.w >= 14 && part.d >= 14 && part.y >= 3.8 && part.h <= 0.6) {
+    if (part.isRoof || (part.w >= 14 && part.d >= 14 && part.y >= 3.8 && part.h <= 0.6)) {
       walkables.push({
         id: `roof_${Math.round(part.x)}_${Math.round(part.z)}`,
         minX: part.x - part.w / 2,
@@ -2227,6 +2362,56 @@ export function getMapLayout(mapId: MapId, bunkerIsOpen: boolean): MapLayoutSpec
       yStart: tw.rampYStart,
       yEnd: tw.rampYEnd,
     });
+  }
+
+  // Interior Spiral Staircases (Top Landing + Rooftop Safety Guardrails around Stairwell Hole)
+  for (const st of raw.spiralStairs || []) {
+    const cfg = getSpiralConfig(st);
+    const pad = 0.15;
+    const fMinX = cfg.landMinX - (st.landingQuadrant === 'nw' || st.landingQuadrant === 'sw' ? pad : 0.08);
+    const fMaxX = cfg.landMaxX + (st.landingQuadrant === 'ne' || st.landingQuadrant === 'se' ? pad : 0.08);
+    const fMinZ = cfg.landMinZ - (st.landingQuadrant === 'nw' || st.landingQuadrant === 'ne' ? pad : 0.08);
+    const fMaxZ = cfg.landMaxZ + (st.landingQuadrant === 'sw' || st.landingQuadrant === 'se' ? pad : 0.08);
+    walkables.push({
+      id: `${st.id}_landing`,
+      minX: fMinX,
+      maxX: fMaxX,
+      minZ: fMinZ,
+      maxZ: fMaxZ,
+      yStart: st.yTop,
+      yEnd: st.yTop,
+    });
+
+    // Rooftop safety guardrails along the non-exit edges of the square stairwell opening + landing drop edge
+    const railT = 0.18;
+    const ryMin = st.yTop;
+    const ryMax = st.yTop + 1.0;
+    const R = st.outerR;
+    if (st.landingQuadrant === 'nw') {
+      cols.push({ id: `${st.id}_hole_e`, minX: st.cx + R, maxX: st.cx + R + railT, minY: ryMin, maxY: ryMax, minZ: st.cz - R, maxZ: st.cz + R });
+      cols.push({ id: `${st.id}_hole_s`, minX: st.cx - R, maxX: st.cx + R, minY: ryMin, maxY: ryMax, minZ: st.cz + R, maxZ: st.cz + R + railT });
+      cols.push({ id: `${st.id}_hole_ne`, minX: st.cx, maxX: st.cx + R, minY: ryMin, maxY: ryMax, minZ: st.cz - R - railT, maxZ: st.cz - R });
+      cols.push({ id: `${st.id}_hole_sw`, minX: st.cx - R - railThickClamp(railT), maxX: st.cx - R, minY: ryMin, maxY: ryMax, minZ: st.cz, maxZ: st.cz + R });
+      cols.push({ id: `${st.id}_land_drop`, minX: st.cx - R, maxX: st.cx - st.innerR, minY: ryMin, maxY: ryMax, minZ: st.cz - railT, maxZ: st.cz });
+    } else if (st.landingQuadrant === 'ne') {
+      cols.push({ id: `${st.id}_hole_w`, minX: st.cx - R - railT, maxX: st.cx - R, minY: ryMin, maxY: ryMax, minZ: st.cz - R, maxZ: st.cz + R });
+      cols.push({ id: `${st.id}_hole_s`, minX: st.cx - R, maxX: st.cx + R, minY: ryMin, maxY: ryMax, minZ: st.cz + R, maxZ: st.cz + R + railT });
+      cols.push({ id: `${st.id}_hole_nw`, minX: st.cx - R, maxX: st.cx, minY: ryMin, maxY: ryMax, minZ: st.cz - R - railT, maxZ: st.cz - R });
+      cols.push({ id: `${st.id}_hole_se`, minX: st.cx + R, maxX: st.cx + R + railT, minY: ryMin, maxY: ryMax, minZ: st.cz, maxZ: st.cz + R });
+      cols.push({ id: `${st.id}_land_drop`, minX: st.cx + st.innerR, maxX: st.cx + R, minY: ryMin, maxY: ryMax, minZ: st.cz - railT, maxZ: st.cz });
+    } else if (st.landingQuadrant === 'sw') {
+      cols.push({ id: `${st.id}_hole_e`, minX: st.cx + R, maxX: st.cx + R + railT, minY: ryMin, maxY: ryMax, minZ: st.cz - R, maxZ: st.cz + R });
+      cols.push({ id: `${st.id}_hole_n`, minX: st.cx - R, maxX: st.cx + R, minY: ryMin, maxY: ryMax, minZ: st.cz - R - railT, maxZ: st.cz - R });
+      cols.push({ id: `${st.id}_hole_se`, minX: st.cx, maxX: st.cx + R, minY: ryMin, maxY: ryMax, minZ: st.cz + R, maxZ: st.cz + R + railT });
+      cols.push({ id: `${st.id}_hole_nw`, minX: st.cx - R - railT, maxX: st.cx - R, minY: ryMin, maxY: ryMax, minZ: st.cz - R, maxZ: st.cz });
+      cols.push({ id: `${st.id}_land_drop`, minX: st.cx - R, maxX: st.cx - st.innerR, minY: ryMin, maxY: ryMax, minZ: st.cz, maxZ: st.cz + railT });
+    } else {
+      cols.push({ id: `${st.id}_hole_w`, minX: st.cx - R - railT, maxX: st.cx - R, minY: ryMin, maxY: ryMax, minZ: st.cz - R, maxZ: st.cz + R });
+      cols.push({ id: `${st.id}_hole_n`, minX: st.cx - R, maxX: st.cx + R, minY: ryMin, maxY: ryMax, minZ: st.cz - R - railT, maxZ: st.cz - R });
+      cols.push({ id: `${st.id}_hole_sw`, minX: st.cx - R, maxX: st.cx, minY: ryMin, maxY: ryMax, minZ: st.cz + R, maxZ: st.cz + R + railT });
+      cols.push({ id: `${st.id}_hole_ne`, minX: st.cx + R, maxX: st.cx + R + railT, minY: ryMin, maxY: ryMax, minZ: st.cz - R, maxZ: st.cz });
+      cols.push({ id: `${st.id}_land_drop`, minX: st.cx + st.innerR, maxX: st.cx + R, minY: ryMin, maxY: ryMax, minZ: st.cz, maxZ: st.cz + railT });
+    }
   }
 
   const full: MapLayoutSpec = {
@@ -2328,6 +2513,57 @@ export function buildDynamicColliders(
   return dyn;
 }
 
+export function getSpiralConfig(st: SpiralStaircaseDef): {
+  aStart: number;
+  sweep: number;
+  landMinX: number;
+  landMaxX: number;
+  landMinZ: number;
+  landMaxZ: number;
+} {
+  const r = st.outerR;
+  switch (st.landingQuadrant) {
+    case 'nw':
+      return { aStart: Math.PI, sweep: -1.5 * Math.PI, landMinX: st.cx - r, landMaxX: st.cx, landMinZ: st.cz - r, landMaxZ: st.cz };
+    case 'ne':
+      return { aStart: 0, sweep: 1.5 * Math.PI, landMinX: st.cx, landMaxX: st.cx + r, landMinZ: st.cz - r, landMaxZ: st.cz };
+    case 'sw':
+      return { aStart: Math.PI, sweep: 1.5 * Math.PI, landMinX: st.cx - r, landMaxX: st.cx, landMinZ: st.cz, landMaxZ: st.cz + r };
+    case 'se':
+      return { aStart: 0, sweep: -1.5 * Math.PI, landMinX: st.cx, landMaxX: st.cx + r, landMinZ: st.cz, landMaxZ: st.cz + r };
+  }
+}
+
+function railThickClamp(t: number): number {
+  return t;
+}
+
+function getSpiralRelativeAngle(st: SpiralStaircaseDef, dx: number, dz: number): { rel: number; dir: number; aStart: number } {
+  const cfg = getSpiralConfig(st);
+  const dir = Math.sign(cfg.sweep);
+  const theta = Math.atan2(dz, dx);
+  let rel = ((theta - cfg.aStart) * dir) % (Math.PI * 2);
+  if (rel < 0) rel += Math.PI * 2;
+  return { rel, dir, aStart: cfg.aStart };
+}
+
+function sampleSpiralSupportY(st: SpiralStaircaseDef, x: number, z: number): number | null {
+  const dx = x - st.cx;
+  const dz = z - st.cz;
+  const r = Math.hypot(dx, dz);
+  if (r < st.innerR - 0.15 || r > st.outerR + 0.2) return null;
+  const { rel } = getSpiralRelativeAngle(st, dx, dz);
+  const sweepAbs = 1.5 * Math.PI;
+  if (rel <= sweepAbs + 0.14) {
+    const u = Math.max(0, Math.min(1, rel / sweepAbs));
+    return st.yBottom + (st.yTop - st.yBottom) * u;
+  }
+  if (rel >= Math.PI * 2 - 0.14) {
+    return st.yBottom;
+  }
+  return null;
+}
+
 function sampleSurfaceY(s: WalkableSurface, x: number, z: number): number {
   if (s.axis === 'x') {
     const t = Math.max(0, Math.min(1, (x - s.minX) / Math.max(0.001, s.maxX - s.minX)));
@@ -2346,6 +2582,14 @@ export function getWalkableSupportY(layout: MapLayoutSpec, x: number, z: number,
     if (x >= s.minX && x <= s.maxX && z >= s.minZ && z <= s.maxZ) {
       const surfY = sampleSurfaceY(s, x, z);
       if (currentY + 0.65 >= surfY && surfY > supportY) {
+        supportY = surfY;
+      }
+    }
+  }
+  if (layout.spiralStairs) {
+    for (const st of layout.spiralStairs) {
+      const surfY = sampleSpiralSupportY(st, x, z);
+      if (surfY !== null && currentY + 0.65 >= surfY && surfY > supportY) {
         supportY = surfY;
       }
     }
@@ -2435,6 +2679,70 @@ export function resolveHorizontalCollision(
       }
     }
 
+    if (layout.spiralStairs) {
+      for (const st of layout.spiralStairs) {
+        if (feetCheckMinY >= st.yTop + 1.05 || headCheckMaxY <= st.yBottom) continue;
+        let dx = px - st.cx;
+        let dz = pz - st.cz;
+        let r = Math.hypot(dx, dz);
+
+        // Central spiral column (solid cylinder from floor to rooftop handrail height)
+        const minPoleR = st.innerR + radius;
+        if (r < minPoleR) {
+          if (r > 1e-4) {
+            px = st.cx + (dx / r) * minPoleR;
+            pz = st.cz + (dz / r) * minPoleR;
+          } else {
+            const cfg = getSpiralConfig(st);
+            px = st.cx + Math.cos(cfg.aStart) * minPoleR;
+            pz = st.cz + Math.sin(cfg.aStart) * minPoleR;
+          }
+          dx = px - st.cx;
+          dz = pz - st.cz;
+          r = minPoleR;
+        }
+
+        if (r <= st.outerR + radius) {
+          const { rel, dir, aStart } = getSpiralRelativeAngle(st, dx, dz);
+          const sweepAbs = 1.5 * Math.PI;
+          if (rel <= sweepAbs) {
+            const u = rel / sweepAbs;
+            const surfY = st.yBottom + (st.yTop - st.yBottom) * u;
+            if (surfY > y + 0.65) {
+              // Ground-level player trying to walk into the underside of elevated spiral steps
+              if (u > 0.72 && r < st.outerR) {
+                // Push back cleanly across the aEnd under-stair partition wall into open Landing Quadrant
+                const safeRel = sweepAbs + Math.min(0.45, radius / Math.max(st.innerR, r));
+                const safeTheta = aStart + dir * safeRel;
+                px = st.cx + Math.cos(safeTheta) * r;
+                pz = st.cz + Math.sin(safeTheta) * r;
+              } else {
+                // Push radially outside the spiral footprint
+                const outR = st.outerR + radius;
+                px = st.cx + (dx / r) * outR;
+                pz = st.cz + (dz / r) * outR;
+              }
+            } else if (u >= 0.08 && y < st.yTop - 0.15) {
+              // Player actively climbing ON the stairs: keep safely inside outer curved handrail
+              const maxClimbR = st.outerR - 0.14 - radius;
+              if (r > maxClimbR) {
+                px = st.cx + (dx / r) * maxClimbR;
+                pz = st.cz + (dz / r) * maxClimbR;
+              }
+            }
+          } else if (y < st.yTop - 0.65 && r < st.outerR) {
+            // Player on ground floor inside Landing Quadrant approaching the high aEnd under-stair wall
+            const minSafeRel = sweepAbs + Math.min(0.55, radius / Math.max(st.innerR, r));
+            if (rel < minSafeRel) {
+              const safeTheta = aStart + dir * minSafeRel;
+              px = st.cx + Math.cos(safeTheta) * r;
+              pz = st.cz + Math.sin(safeTheta) * r;
+            }
+          }
+        }
+      }
+    }
+
     px = Math.max(-limit, Math.min(limit, px));
     pz = Math.max(-limit, Math.min(limit, pz));
   }
@@ -2485,6 +2793,13 @@ export function isPointBlocked(layout: MapLayoutSpec, x: number, y: number, z: n
       return true;
     }
   }
+  if (layout.spiralStairs) {
+    for (const st of layout.spiralStairs) {
+      if (y < st.yTop + 1.0 && Math.hypot(x - st.cx, z - st.cz) < st.innerR + radius) {
+        return true;
+      }
+    }
+  }
   return false;
 }
 
@@ -2531,6 +2846,18 @@ export function raycastLayoutDistance(
   if (extraColliders) {
     for (const b of extraColliders) {
       testBox(b);
+    }
+  }
+  if (layout.spiralStairs) {
+    for (const st of layout.spiralStairs) {
+      testBox({
+        minX: st.cx - st.innerR,
+        maxX: st.cx + st.innerR,
+        minY: st.yBottom,
+        maxY: st.yTop + 1.05,
+        minZ: st.cz - st.innerR,
+        maxZ: st.cz + st.innerR,
+      });
     }
   }
 

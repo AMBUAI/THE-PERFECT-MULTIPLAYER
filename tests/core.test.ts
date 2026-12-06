@@ -9,8 +9,11 @@ import { PersistenceStore } from '../server/PersistenceStore.ts';
 import { GameRoomManager } from '../server/GameRoomManager.ts';
 import {
   WEAPON_CATALOG,
+  generateChestLootContents,
   generateRandomPlayerLoadout,
   getValidSlotsForWeapon,
+  getWeaponHotbarShortLabel,
+  STARTER_WEAPON_ID,
 } from '../shared/weapons.ts';
 import { resolveWinningMap } from '../shared/maps.ts';
 import type { PlayerProfile, WSServerMessage } from '../shared/types.ts';
@@ -29,6 +32,14 @@ import {
   getForwardVectorFromYaw,
   getRightVectorFromYaw,
 } from '../shared/movement.ts';
+import {
+  getMapLayout,
+  getSpiralConfig,
+  getWalkableSupportY,
+  resolveHorizontalCollision,
+  resolveSweptCollision,
+} from '../shared/mapLayouts.ts';
+import type { MapId } from '../shared/types.ts';
 
 interface MockSocket {
   readyState: number;
@@ -858,3 +869,293 @@ test('GameRoomManager authoritative player_input moves forward along -Z when for
   }
 });
 
+test('Twin-bunker maps remove ladders from both bunkers and place an interior spiral staircase inside 1 bunker with smooth ground-to-roof traversal', () => {
+  const twinBunkerMaps: MapId[] = [
+    'military_base',
+    'abandoned_city',
+    'desert_outpost',
+    'snow_base',
+    'army_trench',
+    'underground_bunker',
+  ];
+
+  for (const mapId of twinBunkerMaps) {
+    const layout = getMapLayout(mapId, false);
+    assert.equal(layout.ladders.length, 0, `${mapId} should have zero ladders across both bunkers`);
+    assert.equal(layout.spiralStairs?.length ?? 0, 1, `${mapId} should have exactly 1 interior spiral staircase`);
+
+    const st = layout.spiralStairs![0];
+    assert.ok(st.cx < 0, `${mapId} spiral staircase should be inside the West bunker`);
+
+    const cfg = getSpiralConfig(st);
+    const midR = (st.innerR + st.outerR) / 2;
+
+    // 1. Start at ground floor (y=0) just inside the open entry throat of the spiral stairs
+    let x = st.cx + Math.cos(cfg.aStart) * midR;
+    let z = st.cz + Math.sin(cfg.aStart) * midR;
+    let y = getWalkableSupportY(layout, x, z, 0);
+    assert.ok(y < 0.25, `${mapId} expected ground entry near y=0, got y=${y}`);
+
+    // 2. Walk in curved increments along the 270-degree spiral flight up to the top landing
+    const sweepSteps = 45;
+    for (let s = 1; s <= sweepSteps; s++) {
+      const u = s / sweepSteps;
+      const theta = cfg.aStart + cfg.sweep * u;
+      const tx = st.cx + Math.cos(theta) * midR;
+      const tz = st.cz + Math.sin(theta) * midR;
+      const next = resolveSweptCollision(layout, x, z, tx, tz, y, 1.75, 0.55);
+      x = next.x;
+      z = next.z;
+      y = getWalkableSupportY(layout, x, z, y);
+    }
+
+    // Step onto Top Landing quadrant center
+    const landCX = (cfg.landMinX + cfg.landMaxX) / 2;
+    const landCZ = (cfg.landMinZ + cfg.landMaxZ) / 2;
+    for (let s = 0; s < 15; s++) {
+      const dx = landCX - x;
+      const dz = landCZ - z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.06) break;
+      const move = Math.min(0.2, dist);
+      const next = resolveSweptCollision(
+        layout,
+        x,
+        z,
+        x + (dx / dist) * move,
+        z + (dz / dist) * move,
+        y,
+        1.75,
+        0.55
+      );
+      x = next.x;
+      z = next.z;
+      y = getWalkableSupportY(layout, x, z, y);
+    }
+
+    assert.ok(
+      Math.hypot(x - landCX, z - landCZ) < 0.35,
+      `${mapId} failed to reach spiral top landing center (x=${x}, z=${z}, target=${landCX},${landCZ})`
+    );
+    assert.ok(
+      Math.abs(y - st.yTop) < 0.05,
+      `${mapId} expected top landing elevation ${st.yTop}, got ${y}`
+    );
+
+    // 3. Step off the open rooftop exit edge of the Landing Quadrant onto the main bunker roof
+    const exitDirX = st.landingQuadrant === 'nw' || st.landingQuadrant === 'sw' ? -1 : 1;
+    const roofTargetX = landCX + exitDirX * (st.outerR * 0.8 + 1.2);
+    const roofTargetZ = landCZ;
+    for (let s = 0; s < 25; s++) {
+      const dx = roofTargetX - x;
+      const dz = roofTargetZ - z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.08) break;
+      const move = Math.min(0.2, dist);
+      const next = resolveSweptCollision(
+        layout,
+        x,
+        z,
+        x + (dx / dist) * move,
+        z + (dz / dist) * move,
+        y,
+        1.75,
+        0.55
+      );
+      x = next.x;
+      z = next.z;
+      y = getWalkableSupportY(layout, x, z, y);
+    }
+
+    assert.ok(
+      Math.hypot(x - roofTargetX, z - roofTargetZ) < 0.4,
+      `${mapId} blocked crossing roof cutout exit onto bunker roof (x=${x}, z=${z}, target=${roofTargetX},${roofTargetZ})`
+    );
+    assert.ok(
+      Math.abs(y - st.yTop) < 0.05,
+      `${mapId} lost elevation stepping onto bunker roof (y=${y}, expected=${st.yTop})`
+    );
+
+    // 4. Verify central spiral pole blocks ground-floor movement right at st.cx, st.cz
+    const polePush = resolveHorizontalCollision(layout, st.cx + 0.1, 0, st.cz, 1.75, 0.55);
+    assert.ok(
+      Math.hypot(polePush.x - st.cx, polePush.z - st.cz) >= st.innerR + 0.54,
+      `${mapId} failed to block central spiral column`
+    );
+
+    // 5. Ground player at y=0 walking under elevated 180-deg midpoint of spiral stairs is pushed outward
+    const midTheta = cfg.aStart + cfg.sweep * 0.5;
+    let gx = st.cx + Math.cos(midTheta) * (st.outerR + 0.8);
+    let gz = st.cz + Math.sin(midTheta) * (st.outerR + 0.8);
+    for (let s = 0; s < 15; s++) {
+      const next = resolveSweptCollision(
+        layout,
+        gx,
+        gz,
+        gx - Math.cos(midTheta) * 0.2,
+        gz - Math.sin(midTheta) * 0.2,
+        0,
+        1.75,
+        0.55
+      );
+      gx = next.x;
+      gz = next.z;
+    }
+    assert.ok(
+      Math.hypot(gx - st.cx, gz - st.cz) >= st.outerR + 0.5,
+      `${mapId} ground player walked into elevated spiral stairs underside!`
+    );
+
+    // 6. Verify walking back DOWN from the Top Landing to ground floor reaches y=0 smoothly
+    let dxPos = landCX;
+    let dzPos = landCZ;
+    let dyPos = st.yTop;
+    for (let s = sweepSteps; s >= 0; s--) {
+      const u = s / sweepSteps;
+      const theta = cfg.aStart + cfg.sweep * u;
+      const tx = st.cx + Math.cos(theta) * midR;
+      const tz = st.cz + Math.sin(theta) * midR;
+      const next = resolveSweptCollision(layout, dxPos, dzPos, tx, tz, dyPos, 1.75, 0.55);
+      dxPos = next.x;
+      dzPos = next.z;
+      dyPos = getWalkableSupportY(layout, dxPos, dzPos, dyPos);
+    }
+    assert.ok(dyPos < 0.35, `${mapId} expected descent to reach near ground y=0, got dy=${dyPos}`);
+  }
+});
+
+test('hotbar loadout generator avoids starter stagnation and never repeats slots on respawn', () => {
+  for (const weaponId of Object.keys(WEAPON_CATALOG)) {
+    const label = getWeaponHotbarShortLabel(weaponId);
+    assert.ok(label.length >= 2 && label.length <= 8, `Bad hotbar short label "${label}" for ${weaponId}`);
+  }
+
+  let prev = generateRandomPlayerLoadout();
+  const distinctSlot0 = new Set<string>([prev[0]]);
+  const distinctSlot1 = new Set<string>([prev[1]]);
+  const distinctSlot2 = new Set<string>([prev[2]]);
+  const distinctSlot3 = new Set<string>([prev[3]]);
+
+  for (let i = 0; i < 24; i++) {
+    const next = generateRandomPlayerLoadout(prev);
+    assert.notEqual(next[0], prev[0], 'Respawn should not repeat Slot 1 primary weapon');
+    assert.notEqual(next[1], prev[1], 'Respawn should not repeat Slot 2 secondary weapon');
+    assert.notEqual(next[2], prev[2], 'Respawn should not repeat Slot 3 sidearm');
+    assert.notEqual(next[3], prev[3], 'Respawn should not repeat Slot 4 melee');
+    assert.notEqual(next[0], next[1], 'Slot 1 and Slot 2 should not share the same weapon');
+    distinctSlot0.add(next[0]);
+    distinctSlot1.add(next[1]);
+    distinctSlot2.add(next[2]);
+    distinctSlot3.add(next[3]);
+    prev = next;
+  }
+
+  assert.ok(distinctSlot0.size >= 6, `Expected diverse Slot 1 primaries, got ${distinctSlot0.size}`);
+  assert.ok(distinctSlot1.size >= 6, `Expected diverse Slot 2 secondaries, got ${distinctSlot1.size}`);
+  assert.ok(distinctSlot2.size >= 4, `Expected diverse Slot 3 pistols, got ${distinctSlot2.size}`);
+  assert.ok(distinctSlot3.size >= 5, `Expected diverse Slot 4 melees, got ${distinctSlot3.size}`);
+  assert.ok(
+    !(distinctSlot0.size === 1 && distinctSlot0.has(STARTER_WEAPON_ID)),
+    'Slot 1 must not lock onto starter M4A1'
+  );
+});
+
+test('every chest across map layouts receives a unique randomized gun without duplicates on initial spawn', () => {
+  const layout = getMapLayout('military_base', false);
+  const allDefs = [...layout.worldChests, ...layout.bunkerChests];
+  assert.ok(allDefs.length >= 6, 'Expected multiple world and bunker chests');
+
+  const usedWeaponIds = new Set<string>();
+  const rolledIds: string[] = [];
+  for (const def of allDefs) {
+    const rolled = generateChestLootContents(def.containerType, def.bunkerArchetype, '4242', usedWeaponIds);
+    assert.ok(rolled.rewardWeaponId, `Chest ${def.id} (${def.containerType}) must roll a reward weapon`);
+    assert.ok(WEAPON_CATALOG[rolled.rewardWeaponId], `Unknown weapon ${rolled.rewardWeaponId} in chest ${def.id}`);
+    rolledIds.push(rolled.rewardWeaponId);
+  }
+
+  assert.equal(
+    new Set(rolledIds).size,
+    rolledIds.length,
+    `Expected all ${rolledIds.length} chests on map to roll unique weapon IDs, got duplicates: ${rolledIds.join(', ')}`
+  );
+});
+
+test('GameRoomManager assigns unique chest weapons, varied human/bot hotbars, and SWAP FOR prompt on occupied slots', async () => {
+  const { manager, cleanup } = await createTempEnv();
+  try {
+    const wsHost = createMockSocket();
+    const hostProfile = makeProfile({ id: 'rand_host_1', publicCode: 'RAND0001', nickname: 'RandHost' });
+    manager.handleMessage(
+      wsHost as unknown as WebSocket,
+      JSON.stringify({ type: 'join_lobby', profile: hostProfile })
+    );
+    const joined = wsHost.sent.find((m) => m.type === 'joined_room');
+    assert.ok(joined && joined.type === 'joined_room');
+    const roomId = joined.room.roomId;
+
+    manager.handleMessage(wsHost as unknown as WebSocket, JSON.stringify({ type: 'start_match' }));
+    const internalRooms = (manager as unknown as { rooms: Map<string, any> }).rooms;
+    const room = internalRooms.get(roomId);
+    assert.ok(room);
+
+    // 1. Check every chest has a valid weapon and chests do not duplicate weapons across the map
+    const chests = Object.values(room.bunker.chests) as Array<any>;
+    assert.ok(chests.length >= 4);
+    const chestWeaponIds = chests.map((c) => c.rewardWeaponId).filter(Boolean);
+    assert.equal(chestWeaponIds.length, chests.length, 'Every chest in match should hold a randomized gun');
+    assert.equal(
+      new Set(chestWeaponIds).size,
+      chestWeaponIds.length,
+      'Active match chests must not share duplicate weapon IDs on spawn'
+    );
+
+    // 2. Check human + bot hotbar loadouts vary across participants
+    const allPlayers = Array.from(room.players.values()) as Array<any>;
+    assert.ok(allPlayers.length >= 4);
+    const primaryWeapons = new Set(allPlayers.map((p) => p.state.loadoutSlots?.[0]));
+    assert.ok(primaryWeapons.size >= 3, `Expected varied player/bot primary guns, got ${Array.from(primaryWeapons).join(', ')}`);
+
+    // 3. Opening a chest with a pistol when Slot 3 is occupied offers SWAP FOR prompt instead of overwriting
+    const hostPlayer = room.players.get('rand_host_1');
+    assert.ok(hostPlayer);
+    const chest0 = chests[0];
+    const diffPistol = Object.values(WEAPON_CATALOG).find(
+      (w) => w.category === 'pistol' && w.id !== hostPlayer.state.loadoutSlots[2]
+    )!;
+    chest0.isOpen = false;
+    chest0.rewardWeaponId = diffPistol.id;
+    chest0.rewardWeaponClaimed = false;
+    hostPlayer.state.x = chest0.x;
+    hostPlayer.state.y = chest0.y;
+    hostPlayer.state.z = chest0.z;
+    hostPlayer.lastInteractAt = 0;
+
+    wsHost.sent.length = 0;
+    manager.handleMessage(
+      wsHost as unknown as WebSocket,
+      JSON.stringify({ type: 'interact', interactionType: 'open_chest', targetId: chest0.id })
+    );
+    const feedback = wsHost.sent.find((m) => m.type === 'loot_feedback');
+    assert.ok(feedback && feedback.type === 'loot_feedback');
+    assert.ok(feedback.weaponOffer, 'Expected weaponOffer swap prompt when chest sidearm slot is already occupied');
+    assert.equal(feedback.weaponOffer.weaponId, diffPistol.id);
+    assert.equal(chest0.rewardWeaponClaimed, false);
+
+    // Accepting the swap equips the chest weapon into slot 2
+    hostPlayer.lastInteractAt = 0;
+    manager.handleMessage(
+      wsHost as unknown as WebSocket,
+      JSON.stringify({
+        type: 'interact',
+        interactionType: 'claim_chest_weapon',
+        targetId: chest0.id,
+        targetSlot: 2,
+      })
+    );
+    assert.equal(hostPlayer.state.loadoutSlots[2], diffPistol.id);
+    assert.equal(chest0.rewardWeaponClaimed, true);
+  } finally {
+    await cleanup();
+  }
+});

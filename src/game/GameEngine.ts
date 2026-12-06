@@ -646,6 +646,9 @@ export class GameEngine {
     this.cameraShakeTrauma = 0;
     this.localCharacter = null;
     this.localCharWeapon = null;
+    this.localState = null;
+    this.hasInitializedPos = false;
+    this.nearbyInteraction = null;
 
     const meta = MAPS_CATALOG[mapId] || MAPS_CATALOG['military_base'];
     const isSnowBase = mapId === 'snow_base';
@@ -1101,6 +1104,16 @@ export class GameEngine {
     }
 
     this.updateLocalCharacterWeapon(weaponId);
+  }
+
+  public seedInitialPlayerState(player: PlayerNetworkState) {
+    this.localState = player;
+    this.applyLocalRespawnReset(player);
+    this.inputState.weaponSlot = player.weaponSlot;
+    if (player.weaponId && player.weaponId !== this.currentWeaponId) {
+      this.updateViewModelWeapon(player.weaponId);
+    }
+    this.callbacks.onWeaponChange?.(player.weaponId, player.weaponSlot);
   }
 
   private applyLocalRespawnReset(p: PlayerNetworkState) {

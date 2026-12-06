@@ -3,6 +3,7 @@ import { MapId, LootItemNetwork, DestructibleObjectState, BunkerDoorState, Bunke
 import { MAPS_CATALOG } from '../../shared/maps.ts';
 import {
   getMapLayout,
+  getSpiralConfig,
   isFoliageClearOnLayout,
   MapLayoutSpec,
 } from '../../shared/mapLayouts.ts';
@@ -1463,6 +1464,219 @@ export class MapBuilder {
       ladGroup.position.set(lad.x, 0, lad.z);
       ladGroup.rotation.y = lad.facingYaw;
       scene.add(ladGroup);
+    }
+
+    // Interior 270° Spiral Staircases inside 1-of-2 twin bunkers (driven by layout.spiralStairs)
+    for (const st of layout.spiralStairs || []) {
+      const cfg = getSpiralConfig(st);
+      const stairGroup = new THREE.Group();
+      stairGroup.name = st.id;
+
+      const treadMat = matMap[st.material] || concreteMat;
+      const supportMat = st.material === 'wood' ? woodMat : concreteMat;
+      const railMat = metalMat;
+
+      // 1. Central Structural Column (floor to rooftop handrail height)
+      const poleH = st.yTop + 1.08;
+      const pole = new THREE.Mesh(
+        this.ensureAoUv2(new THREE.CylinderGeometry(st.innerR * 0.9, st.innerR, poleH, 16)),
+        railMat
+      );
+      pole.position.set(st.cx, poleH / 2, st.cz);
+      pole.castShadow = true;
+      pole.receiveShadow = true;
+      stairGroup.add(pole);
+      colliders.push(new THREE.Box3().setFromObject(pole));
+
+      const baseCollar = new THREE.Mesh(
+        this.ensureAoUv2(new THREE.CylinderGeometry(st.innerR * 1.18, st.innerR * 1.24, 0.18, 16)),
+        supportMat
+      );
+      baseCollar.position.set(st.cx, 0.09, st.cz);
+      stairGroup.add(baseCollar);
+
+      const topCap = new THREE.Mesh(
+        this.ensureAoUv2(new THREE.CylinderGeometry(st.innerR * 1.04, st.innerR * 1.04, 0.1, 16)),
+        hazardMat
+      );
+      topCap.position.set(st.cx, st.yTop + 1.08, st.cz);
+      stairGroup.add(topCap);
+
+      // 2. Fan-Shaped Radial Step Treads Sweeping 270° around Central Column
+      const steps = Math.max(16, st.stepCount);
+      const sweepAbs = Math.abs(cfg.sweep);
+      const stepArc = sweepAbs / steps;
+      const halfArc = stepArc * 0.56;
+      const rIn = Math.max(0.24, st.innerR * 0.85);
+      const rOut = st.outerR - 0.04;
+      const treadThick = 0.24;
+
+      const wedgeShape = new THREE.Shape();
+      wedgeShape.moveTo(Math.cos(-halfArc) * rIn, Math.sin(-halfArc) * rIn);
+      wedgeShape.lineTo(Math.cos(-halfArc) * rOut, Math.sin(-halfArc) * rOut);
+      wedgeShape.absarc(0, 0, rOut, -halfArc, halfArc, false);
+      wedgeShape.lineTo(Math.cos(halfArc) * rIn, Math.sin(halfArc) * rIn);
+      wedgeShape.absarc(0, 0, rIn, halfArc, -halfArc, true);
+
+      const treadGeo = new THREE.ExtrudeGeometry(wedgeShape, {
+        depth: treadThick,
+        bevelEnabled: false,
+        curveSegments: 5,
+      });
+      // Rotate so shape X->+X, Y->+Z, and extrusion +Z maps downward to -Y (top surface at y=0)
+      treadGeo.rotateX(Math.PI / 2);
+      this.ensureAoUv2(treadGeo);
+
+      const supportPostGeo = this.ensureAoUv2(new THREE.CylinderGeometry(0.08, 0.09, 1, 8));
+      for (let i = 0; i < steps; i++) {
+        const tMid = (i + 0.5) / steps;
+        const theta = cfg.aStart + cfg.sweep * tMid;
+        const stepTopY = Math.max(0.18, st.yBottom + (st.yTop - st.yBottom) * tMid);
+
+        const tread = new THREE.Mesh(treadGeo, treadMat);
+        tread.position.set(st.cx, stepTopY, st.cz);
+        tread.rotation.y = -theta;
+        tread.castShadow = true;
+        tread.receiveShadow = true;
+        stairGroup.add(tread);
+
+        // Underside structural support stanchions under elevated flights
+        if (stepTopY > 0.85 && i % 3 === 1) {
+          const postH = Math.max(0.2, stepTopY - treadThick);
+          const supportPost = new THREE.Mesh(supportPostGeo, supportMat);
+          supportPost.scale.set(1, postH, 1);
+          supportPost.position.set(
+            st.cx + Math.cos(theta) * (st.outerR - 0.24),
+            postH / 2,
+            st.cz + Math.sin(theta) * (st.outerR - 0.24)
+          );
+          supportPost.castShadow = true;
+          supportPost.receiveShadow = true;
+          stairGroup.add(supportPost);
+        }
+      }
+
+      // Solid radial under-stair partition wall along aEnd separating the open Landing Quadrant floor from underside
+      const aEnd = cfg.aStart + cfg.sweep;
+      const wallSpan = Math.max(0.5, st.outerR - st.innerR - 0.08);
+      const wallMidR = (st.innerR + st.outerR - 0.08) / 2;
+      const divH = Math.max(0.5, st.yTop - 0.26);
+      const divWall = new THREE.Mesh(
+        this.ensureAoUv2(new THREE.BoxGeometry(wallSpan, divH, 0.16)),
+        supportMat
+      );
+      divWall.position.set(
+        st.cx + Math.cos(aEnd) * wallMidR,
+        divH / 2,
+        st.cz + Math.sin(aEnd) * wallMidR
+      );
+      divWall.rotation.y = -aEnd;
+      divWall.castShadow = true;
+      divWall.receiveShadow = true;
+      stairGroup.add(divWall);
+
+      // 3. Outer Helical Handrail & Baluster Posts
+      const railRadius = st.outerR - 0.08;
+      const curvePts: THREE.Vector3[] = [];
+      const railSamples = 28;
+      for (let s = 0; s <= railSamples; s++) {
+        const u = 0.06 + 0.94 * (s / railSamples);
+        const theta = cfg.aStart + cfg.sweep * u;
+        const surfY = st.yBottom + (st.yTop - st.yBottom) * u;
+        curvePts.push(
+          new THREE.Vector3(
+            st.cx + Math.cos(theta) * railRadius,
+            surfY + 0.94,
+            st.cz + Math.sin(theta) * railRadius
+          )
+        );
+      }
+      const railCurve = new THREE.CatmullRomCurve3(curvePts);
+      const helicalRail = new THREE.Mesh(
+        this.ensureAoUv2(new THREE.TubeGeometry(railCurve, 32, 0.048, 8, false)),
+        hazardMat
+      );
+      helicalRail.castShadow = true;
+      stairGroup.add(helicalRail);
+
+      const balusterGeo = this.ensureAoUv2(new THREE.CylinderGeometry(0.036, 0.036, 0.96, 6));
+      for (let b = 0; b < 8; b++) {
+        const u = 0.08 + 0.9 * (b / 7);
+        const theta = cfg.aStart + cfg.sweep * u;
+        const surfY = st.yBottom + (st.yTop - st.yBottom) * u;
+        const post = new THREE.Mesh(balusterGeo, railMat);
+        post.position.set(
+          st.cx + Math.cos(theta) * railRadius,
+          surfY + 0.47,
+          st.cz + Math.sin(theta) * railRadius
+        );
+        stairGroup.add(post);
+      }
+
+      // 4. Top Landing Quadrant Deck flush with Bunker Rooftop
+      const landW = cfg.landMaxX - cfg.landMinX;
+      const landD = cfg.landMaxZ - cfg.landMinZ;
+      const landCX = (cfg.landMinX + cfg.landMaxX) / 2;
+      const landCZ = (cfg.landMinZ + cfg.landMaxZ) / 2;
+      const deckThick = 0.28;
+      const landDeck = new THREE.Mesh(
+        this.ensureAoUv2(new THREE.BoxGeometry(landW, deckThick, landD)),
+        treadMat
+      );
+      landDeck.position.set(landCX, st.yTop - deckThick / 2, landCZ);
+      landDeck.castShadow = true;
+      landDeck.receiveShadow = true;
+      stairGroup.add(landDeck);
+
+      // 5. Rooftop Stairwell Opening Safety Guardrails & Landing Drop Rail (matching shared/mapLayouts colliders)
+      const railPostGeo = this.ensureAoUv2(new THREE.CylinderGeometry(0.038, 0.038, 0.96, 6));
+      const addRoofRail = (rx: number, rz: number, rw: number, rd: number) => {
+        const topBar = new THREE.Mesh(this.ensureAoUv2(new THREE.BoxGeometry(rw, 0.08, rd)), hazardMat);
+        topBar.position.set(rx, st.yTop + 0.96, rz);
+        stairGroup.add(topBar);
+        const midBar = new THREE.Mesh(this.ensureAoUv2(new THREE.BoxGeometry(rw, 0.06, rd)), railMat);
+        midBar.position.set(rx, st.yTop + 0.5, rz);
+        stairGroup.add(midBar);
+        for (const sign of [-1, 0, 1]) {
+          const post = new THREE.Mesh(railPostGeo, railMat);
+          post.position.set(
+            rw > rd ? rx + sign * (rw / 2 - 0.08) : rx,
+            st.yTop + 0.48,
+            rd > rw ? rz + sign * (rd / 2 - 0.08) : rz
+          );
+          stairGroup.add(post);
+        }
+      };
+
+      const R = st.outerR;
+      const rOff = 0.09;
+      if (st.landingQuadrant === 'nw') {
+        addRoofRail(st.cx + R + rOff, st.cz, 0.08, R * 2);
+        addRoofRail(st.cx, st.cz + R + rOff, R * 2, 0.08);
+        addRoofRail(st.cx + R / 2, st.cz - R - rOff, R, 0.08);
+        addRoofRail(st.cx - R - rOff, st.cz + R / 2, 0.08, R);
+        addRoofRail(st.cx - (st.innerR + R) / 2, st.cz - rOff, R - st.innerR, 0.08);
+      } else if (st.landingQuadrant === 'ne') {
+        addRoofRail(st.cx - R - rOff, st.cz, 0.08, R * 2);
+        addRoofRail(st.cx, st.cz + R + rOff, R * 2, 0.08);
+        addRoofRail(st.cx - R / 2, st.cz - R - rOff, R, 0.08);
+        addRoofRail(st.cx + R + rOff, st.cz + R / 2, 0.08, R);
+        addRoofRail(st.cx + (st.innerR + R) / 2, st.cz - rOff, R - st.innerR, 0.08);
+      } else if (st.landingQuadrant === 'sw') {
+        addRoofRail(st.cx + R + rOff, st.cz, 0.08, R * 2);
+        addRoofRail(st.cx, st.cz - R - rOff, R * 2, 0.08);
+        addRoofRail(st.cx + R / 2, st.cz + R + rOff, R, 0.08);
+        addRoofRail(st.cx - R - rOff, st.cz - R / 2, 0.08, R);
+        addRoofRail(st.cx - (st.innerR + R) / 2, st.cz + rOff, R - st.innerR, 0.08);
+      } else {
+        addRoofRail(st.cx - R - rOff, st.cz, 0.08, R * 2);
+        addRoofRail(st.cx, st.cz - R - rOff, R * 2, 0.08);
+        addRoofRail(st.cx - R / 2, st.cz + R + rOff, R, 0.08);
+        addRoofRail(st.cx + R + rOff, st.cz - R / 2, 0.08, R);
+        addRoofRail(st.cx + (st.innerR + R) / 2, st.cz + rOff, R - st.innerR, 0.08);
+      }
+
+      scene.add(stairGroup);
     }
 
     // 2. Central Helipad / Courtyard Focal Pad (when map defines helipadCenter)

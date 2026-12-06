@@ -1499,37 +1499,149 @@ export function getValidSlotsForWeapon(category: WeaponData['category']): number
   return [0, 1];
 }
 
+export function getWeaponHotbarShortLabel(weaponId: string): string {
+  const explicit: Record<string, string> = {
+    m4a1: 'M4A1',
+    ak103: 'AK-103',
+    hk416: 'HK416',
+    scar_l: 'SCAR-L',
+    famas: 'FAMAS',
+    akm: 'AKM',
+    m16a4: 'M16A4',
+    aug_a3: 'AUG A3',
+    g36c: 'G36C',
+    qbz95: 'QBZ-95',
+    galil_ace32: 'GALIL',
+    fnc: 'FN FNC',
+    mp5: 'MP5',
+    ump45: 'UMP-45',
+    p90: 'P90',
+    kriss_vector: 'VECTOR',
+    uzi: 'UZI',
+    mp7: 'MP7',
+    pp19: 'PP-19',
+    pp19_bizon: 'BIZON',
+    scorpion_evo3: 'EVO-3',
+    mac10: 'MAC-10',
+    remington870: 'R870',
+    benelli_m4: 'M4 BEN',
+    spas12: 'SPAS12',
+    saiga12: 'SAIGA',
+    mossberg500: 'M500',
+    keltec_ksg: 'KSG',
+    awm: 'AWM',
+    barrett_m82: 'M82 .50',
+    kar98k: 'KAR98K',
+    m24: 'M24',
+    l96a1: 'L96A1',
+    mosin_nagant: 'MOSIN',
+    m249: 'M249',
+    pkm: 'PKM',
+    rpk: 'RPK',
+    mg3: 'MG3',
+    m60: 'M60',
+    dp28: 'DP-28',
+    m14_ebr: 'MK14',
+    svd: 'SVD',
+    sr25: 'SR-25',
+    sks: 'SKS',
+    mini14: 'MINI14',
+    l1a1_slr: 'L1A1',
+    glock17: 'G17',
+    desert_eagle: 'DEAGLE',
+    beretta_m9: 'M9',
+    sig_p226: 'P226',
+    five_seven: '5.7',
+    m1911: 'M1911',
+    cz75: 'CZ-75',
+    tt33: 'TT-33',
+    rpg7: 'RPG-7',
+    at4: 'AT4',
+    carl_gustaf: 'GUSTAF',
+    m72_law: 'M72 LAW',
+    rpg26: 'RPG-26',
+    javelin: 'JAVELIN',
+    m79: 'M79',
+    milkor_mgl: 'MGL',
+    combat_knife: 'KNIFE',
+    tactical_hatchet: 'HATCHET',
+    folding_shovel: 'SHOVEL',
+    crowbar: 'CROWBAR',
+    katana: 'KATANA',
+    wakizashi: 'WAKIZA',
+    kukri: 'KUKRI',
+    kora: 'KORA',
+    khadga: 'KHADGA',
+    karambit: 'KARAMB',
+    machete: 'MACHET',
+    tomahawk: 'TOMAHK',
+    bayonet: 'BAYONT',
+    bowie_knife: 'BOWIE',
+    tactical_axe: 'TAC AXE',
+  };
+  if (explicit[weaponId]) return explicit[weaponId];
+  const wep = WEAPON_CATALOG[weaponId];
+  if (!wep) return weaponId.slice(0, 6).toUpperCase();
+  return wep.name.split(' ')[0].slice(0, 7).toUpperCase();
+}
+
 export function getRandomWeaponByRarity(
   allowedRarities: Array<'common' | 'uncommon' | 'rare' | 'epic' | 'legendary'>,
-  categoryFilter?: string[]
+  categoryFilter?: string[],
+  excludeIds?: Set<string>
 ): WeaponData {
-  const matching = Object.values(WEAPON_CATALOG).filter((w) => {
+  const matchesAll = Object.values(WEAPON_CATALOG).filter((w) => {
     if (!allowedRarities.includes(w.rarity)) return false;
     if (categoryFilter && !categoryFilter.includes(w.category)) return false;
     return true;
   });
 
-  if (matching.length === 0) {
+  const nonExcluded = excludeIds ? matchesAll.filter((w) => !excludeIds.has(w.id)) : matchesAll;
+  const pool = nonExcluded.length > 0 ? nonExcluded : matchesAll;
+
+  if (pool.length === 0) {
+    const fallbackPool = Object.values(WEAPON_CATALOG).filter(
+      (w) => (!categoryFilter || categoryFilter.includes(w.category)) && (!excludeIds || !excludeIds.has(w.id))
+    );
+    if (fallbackPool.length > 0) {
+      return fallbackPool[Math.floor(Math.random() * fallbackPool.length)];
+    }
     return WEAPON_CATALOG[STARTER_WEAPON_ID];
   }
-  return matching[Math.floor(Math.random() * matching.length)];
+  return pool[Math.floor(Math.random() * pool.length)];
 }
 
-export function getRandomWeightedWeapon(): WeaponData {
-  const roll = Math.random();
+export function getRandomWeightedWeapon(options?: {
+  excludeIds?: Set<string>;
+  categoryFilter?: WeaponData['category'][];
+  boostTier?: number;
+}): WeaponData {
+  const boost = options?.boostTier ?? 0;
+  const roll = Math.min(0.999, Math.random() + boost);
   let rarity: 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
-  if (roll < 0.40) rarity = 'common';
-  else if (roll < 0.75) rarity = 'uncommon';
-  else if (roll < 0.93) rarity = 'rare';
-  else if (roll < 0.985) rarity = 'epic';
+  if (roll < 0.14) rarity = 'common';
+  else if (roll < 0.42) rarity = 'uncommon';
+  else if (roll < 0.76) rarity = 'rare';
+  else if (roll < 0.93) rarity = 'epic';
   else rarity = 'legendary';
 
-  const matches = Object.values(WEAPON_CATALOG).filter(
-    (w) => w.rarity === rarity && w.category !== 'melee' && w.category !== 'grenade'
-  );
+  const baseCandidates = Object.values(WEAPON_CATALOG).filter((w) => {
+    if (w.category === 'melee' || w.category === 'grenade') return false;
+    if (options?.categoryFilter && !options.categoryFilter.includes(w.category)) return false;
+    return true;
+  });
 
-  if (matches.length > 0) {
-    return matches[Math.floor(Math.random() * matches.length)];
+  const freshCandidates = options?.excludeIds
+    ? baseCandidates.filter((w) => !options.excludeIds!.has(w.id))
+    : baseCandidates;
+  const activePool = freshCandidates.length > 0 ? freshCandidates : baseCandidates;
+
+  const rarityMatches = activePool.filter((w) => w.rarity === rarity);
+  if (rarityMatches.length > 0) {
+    return rarityMatches[Math.floor(Math.random() * rarityMatches.length)];
+  }
+  if (activePool.length > 0) {
+    return activePool[Math.floor(Math.random() * activePool.length)];
   }
   return WEAPON_CATALOG[STARTER_WEAPON_ID];
 }
@@ -1539,37 +1651,76 @@ export function generateStarterLoadout(): [string, string, string, string] {
   return [STARTER_WEAPON_ID, STARTER_SECONDARY_ID, STARTER_PISTOL_ID, STARTER_MELEE_ID];
 }
 
-export function generateRandomPlayerLoadout(): [string, string, string, string] {
-  const allBigGuns = Object.values(WEAPON_CATALOG).filter(
-    (w) => w.category !== 'pistol' && w.category !== 'melee' && w.category !== 'grenade'
+function pickRandomFromCategories(
+  categories: WeaponData['category'][],
+  excludeIds: Set<string>
+): WeaponData | null {
+  const availableCategories = categories.filter((cat) =>
+    Object.values(WEAPON_CATALOG).some((w) => w.category === cat && !excludeIds.has(w.id))
   );
-  const bulletPrimaries = allBigGuns.filter(
-    (w) => w.category !== 'rocket_launcher' && w.category !== 'grenade_launcher'
-  );
-  const slot1Pool = bulletPrimaries.length > 0 ? bulletPrimaries : allBigGuns;
+  const chosenCategories = availableCategories.length > 0 ? availableCategories : categories;
+  const chosenCat = chosenCategories[Math.floor(Math.random() * chosenCategories.length)];
+  const catWeapons = Object.values(WEAPON_CATALOG).filter((w) => w.category === chosenCat);
+  const fresh = catWeapons.filter((w) => !excludeIds.has(w.id));
+  const pool = fresh.length > 0 ? fresh : catWeapons;
+  if (pool.length === 0) return null;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+export function generateRandomPlayerLoadout(
+  previousLoadout?: [string, string, string, string]
+): [string, string, string, string] {
+  const prevSlot0 = previousLoadout?.[0];
+  const prevSlot1 = previousLoadout?.[1];
+  const prevSlot2 = previousLoadout?.[2];
+  const prevSlot3 = previousLoadout?.[3];
+
+  // Slot 1: Balanced pick across all 6 bullet primary categories (AR, SMG, Shotgun, Sniper, DMR, LMG)
+  const slot1Categories: WeaponData['category'][] = [
+    'assault_rifle',
+    'smg',
+    'shotgun',
+    'sniper',
+    'dmr',
+    'lmg',
+  ];
+  const slot1Exclude = new Set<string>(prevSlot0 ? [prevSlot0] : []);
   const slot1 =
-    slot1Pool.length > 0
-      ? slot1Pool[Math.floor(Math.random() * slot1Pool.length)]
-      : WEAPON_CATALOG[STARTER_WEAPON_ID];
+    pickRandomFromCategories(slot1Categories, slot1Exclude) || WEAPON_CATALOG[STARTER_WEAPON_ID];
 
-  const diffCatBigGuns = allBigGuns.filter((w) => w.id !== slot1.id && w.category !== slot1.category);
-  const diffIdBigGuns = allBigGuns.filter((w) => w.id !== slot1.id);
-  const slot2Pool = diffCatBigGuns.length > 0 ? diffCatBigGuns : diffIdBigGuns.length > 0 ? diffIdBigGuns : allBigGuns;
+  // Slot 2: Distinct category across all big guns (including launchers) and never same weapon or prior Slot 2
+  const slot2Categories: WeaponData['category'][] = (
+    [
+      'assault_rifle',
+      'smg',
+      'shotgun',
+      'sniper',
+      'dmr',
+      'lmg',
+      'rocket_launcher',
+      'grenade_launcher',
+    ] as WeaponData['category'][]
+  ).filter((cat) => cat !== slot1.category);
+  const slot2Exclude = new Set<string>([slot1.id, ...(prevSlot1 ? [prevSlot1] : [])]);
   const slot2 =
-    slot2Pool.length > 0
-      ? slot2Pool[Math.floor(Math.random() * slot2Pool.length)]
-      : WEAPON_CATALOG[STARTER_SECONDARY_ID];
+    pickRandomFromCategories(slot2Categories, slot2Exclude) || WEAPON_CATALOG[STARTER_SECONDARY_ID];
 
+  // Slot 3: Randomized pistol (avoid repeating previous pistol when alternatives exist)
   const pistols = Object.values(WEAPON_CATALOG).filter((w) => w.category === 'pistol');
+  const freshPistols = prevSlot2 ? pistols.filter((w) => w.id !== prevSlot2) : pistols;
+  const pistolPool = freshPistols.length > 0 ? freshPistols : pistols;
   const slot3 =
-    pistols.length > 0
-      ? pistols[Math.floor(Math.random() * pistols.length)]
+    pistolPool.length > 0
+      ? pistolPool[Math.floor(Math.random() * pistolPool.length)]
       : WEAPON_CATALOG[STARTER_PISTOL_ID];
 
+  // Slot 4: Randomized melee weapon (avoid repeating previous melee when alternatives exist)
   const melees = Object.values(WEAPON_CATALOG).filter((w) => w.category === 'melee');
+  const freshMelees = prevSlot3 ? melees.filter((w) => w.id !== prevSlot3) : melees;
+  const meleePool = freshMelees.length > 0 ? freshMelees : melees;
   const slot4 =
-    melees.length > 0
-      ? melees[Math.floor(Math.random() * melees.length)]
+    meleePool.length > 0
+      ? meleePool[Math.floor(Math.random() * meleePool.length)]
       : WEAPON_CATALOG[STARTER_MELEE_ID];
 
   return [slot1.id, slot2.id, slot3.id, slot4.id];
@@ -1577,10 +1728,10 @@ export function generateRandomPlayerLoadout(): [string, string, string, string] 
 
 export function rollWeightedRarity(boostTier: number = 0): 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' {
   const roll = Math.min(0.999, Math.random() + boostTier);
-  if (roll < 0.40) return 'common';
-  if (roll < 0.70) return 'uncommon';
-  if (roll < 0.88) return 'rare';
-  if (roll < 0.97) return 'epic';
+  if (roll < 0.25) return 'common';
+  if (roll < 0.58) return 'uncommon';
+  if (roll < 0.84) return 'rare';
+  if (roll < 0.96) return 'epic';
   return 'legendary';
 }
 
@@ -1699,7 +1850,8 @@ export function getRandomWeightedFood(): FoodItemDef {
 export function generateChestLootContents(
   containerType: 'military_crate' | 'weapon_case' | 'medical_crate' | 'ammo_box' | 'supply_box' | 'armory_stash',
   bunkerArchetype?: 'sniper' | 'heavy' | 'cqb',
-  bunkerPuzzleCode?: string
+  bunkerPuzzleCode?: string,
+  usedWeaponIds?: Set<string>
 ): {
   name: string;
   rarity: 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
@@ -1713,9 +1865,15 @@ export function generateChestLootContents(
   rewardClueCode?: string;
   rewardAttachment?: WeaponAttachmentId;
 } {
+  const recordWeapon = (wep: WeaponData) => {
+    usedWeaponIds?.add(wep.id);
+    return wep;
+  };
+
   if (containerType === 'armory_stash') {
     const archetype = bunkerArchetype || 'sniper';
-    const reward = getRandomBunkerChestReward(archetype);
+    const reward = getRandomBunkerChestReward(archetype, usedWeaponIds);
+    recordWeapon(reward.weapon);
     const label =
       archetype === 'sniper'
         ? 'B-3 Sniper Armory Stash'
@@ -1736,13 +1894,21 @@ export function generateChestLootContents(
   }
 
   if (containerType === 'medical_crate') {
-    const rarity = rollWeightedRarity(0.05);
+    const wep = recordWeapon(
+      getRandomWeightedWeapon({
+        excludeIds: usedWeaponIds,
+        categoryFilter: ['pistol', 'smg', 'shotgun'],
+        boostTier: 0.14,
+      })
+    );
+    const rarity = wep.rarity === 'common' ? rollWeightedRarity(0.1) : wep.rarity;
     const medkits = rarity === 'epic' || rarity === 'legendary' ? 2 : 1;
     const food = getRandomWeightedFood();
     return {
       name: 'Field Medical Crate',
       rarity,
-      rewardAmmo: 0,
+      rewardWeaponId: wep.id,
+      rewardAmmo: Math.max(18, wep.magazineSize),
       rewardMedkits: medkits,
       rewardGrenades: 0,
       rewardFoodId: food.id,
@@ -1752,14 +1918,22 @@ export function generateChestLootContents(
   }
 
   if (containerType === 'ammo_box') {
-    const rarity = rollWeightedRarity(0.05);
+    const wep = recordWeapon(
+      getRandomWeightedWeapon({
+        excludeIds: usedWeaponIds,
+        categoryFilter: ['smg', 'shotgun', 'assault_rifle', 'dmr', 'pistol'],
+        boostTier: 0.14,
+      })
+    );
+    const rarity = wep.rarity;
     const ammoByRarity = { common: 45, uncommon: 60, rare: 90, epic: 120, legendary: 150 };
-    const hasNade = rarity === 'rare' || rarity === 'epic' || rarity === 'legendary' || Math.random() < 0.35;
+    const hasNade = rarity === 'rare' || rarity === 'epic' || rarity === 'legendary' || Math.random() < 0.45;
     const food = Math.random() < 0.45 ? getRandomWeightedFood() : undefined;
     return {
       name: 'Munitions Ammo Box',
       rarity,
-      rewardAmmo: ammoByRarity[rarity],
+      rewardWeaponId: wep.id,
+      rewardAmmo: Math.max(ammoByRarity[rarity], wep.magazineSize * 2),
       rewardMedkits: 0,
       rewardGrenades: hasNade ? 1 : 0,
       rewardFoodId: food?.id,
@@ -1769,7 +1943,13 @@ export function generateChestLootContents(
   }
 
   if (containerType === 'weapon_case') {
-    const wep = getRandomWeightedWeapon();
+    const wep = recordWeapon(
+      getRandomWeightedWeapon({
+        excludeIds: usedWeaponIds,
+        categoryFilter: ['assault_rifle', 'sniper', 'dmr', 'smg', 'shotgun', 'lmg', 'rocket_launcher', 'grenade_launcher'],
+        boostTier: 0.28,
+      })
+    );
     return {
       name: 'Tactical Weapon Case',
       rarity: wep.rarity,
@@ -1784,14 +1964,21 @@ export function generateChestLootContents(
   }
 
   if (containerType === 'supply_box') {
-    const rarity = rollWeightedRarity(0.12);
+    const wep = recordWeapon(
+      getRandomWeightedWeapon({
+        excludeIds: usedWeaponIds,
+        categoryFilter: ['assault_rifle', 'smg', 'dmr', 'shotgun', 'sniper', 'pistol'],
+        boostTier: 0.18,
+      })
+    );
     const dropsKeycard = Math.random() < 0.45;
     const dropsClue = !dropsKeycard && !!bunkerPuzzleCode;
     const food = getRandomWeightedFood();
     return {
       name: 'Recon Supply Box',
-      rarity,
-      rewardAmmo: 45,
+      rarity: wep.rarity,
+      rewardWeaponId: wep.id,
+      rewardAmmo: Math.max(45, wep.magazineSize * 2),
       rewardMedkits: 1,
       rewardGrenades: 1,
       rewardFoodId: food.id,
@@ -1802,7 +1989,13 @@ export function generateChestLootContents(
   }
 
   // military_crate: balanced multi-item crate (weapon + ammo + food + chance of medkit/grenade)
-  const wep = getRandomWeightedWeapon();
+  const wep = recordWeapon(
+    getRandomWeightedWeapon({
+      excludeIds: usedWeaponIds,
+      categoryFilter: ['assault_rifle', 'lmg', 'shotgun', 'dmr', 'smg', 'sniper', 'rocket_launcher', 'grenade_launcher'],
+      boostTier: 0.2,
+    })
+  );
   const food = getRandomWeightedFood();
   return {
     name: 'Military Supply Crate',
@@ -1817,24 +2010,33 @@ export function generateChestLootContents(
   };
 }
 
-export function getRandomBunkerChestReward(chestType: 'sniper' | 'heavy' | 'cqb'): {
+export function getRandomBunkerChestReward(
+  chestType: 'sniper' | 'heavy' | 'cqb',
+  excludeIds?: Set<string>
+): {
   weapon: WeaponData;
   ammo: number;
   medkits: number;
 } {
   if (chestType === 'sniper') {
-    const snipers = ['awm', 'barrett_m82', 'l96a1', 'sr25', 'l1a1_slr', 'm24', 'kar98k'];
-    const id = snipers[Math.floor(Math.random() * snipers.length)];
+    const snipers = ['awm', 'barrett_m82', 'l96a1', 'sr25', 'l1a1_slr', 'm24', 'kar98k', 'm14_ebr', 'svd'];
+    const fresh = excludeIds ? snipers.filter((id) => !excludeIds.has(id)) : snipers;
+    const pool = fresh.length > 0 ? fresh : snipers;
+    const id = pool[Math.floor(Math.random() * pool.length)];
     const wep = WEAPON_CATALOG[id] || WEAPON_CATALOG['awm'];
     return { weapon: wep, ammo: wep.reserveAmmo, medkits: 1 };
   } else if (chestType === 'heavy') {
-    const heavies = ['carl_gustaf', 'javelin', 'milkor_mgl', 'rpg7', 'at4', 'mg3', 'pkm', 'm249'];
-    const id = heavies[Math.floor(Math.random() * heavies.length)];
+    const heavies = ['carl_gustaf', 'javelin', 'milkor_mgl', 'rpg7', 'at4', 'mg3', 'pkm', 'm249', 'm60'];
+    const fresh = excludeIds ? heavies.filter((id) => !excludeIds.has(id)) : heavies;
+    const pool = fresh.length > 0 ? fresh : heavies;
+    const id = pool[Math.floor(Math.random() * pool.length)];
     const wep = WEAPON_CATALOG[id] || WEAPON_CATALOG['carl_gustaf'];
     return { weapon: wep, ammo: wep.reserveAmmo, medkits: 1 };
   } else {
     const cqb = ['kriss_vector', 'hk416', 'aug_a3', 'g36c', 'mp7', 'scorpion_evo3', 'spas12', 'keltec_ksg', 'benelli_m4', 'p90'];
-    const id = cqb[Math.floor(Math.random() * cqb.length)];
+    const fresh = excludeIds ? cqb.filter((id) => !excludeIds.has(id)) : cqb;
+    const pool = fresh.length > 0 ? fresh : cqb;
+    const id = pool[Math.floor(Math.random() * pool.length)];
     const wep = WEAPON_CATALOG[id] || WEAPON_CATALOG['kriss_vector'];
     return { weapon: wep, ammo: wep.reserveAmmo, medkits: 2 };
   }

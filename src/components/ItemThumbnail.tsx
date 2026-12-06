@@ -185,18 +185,15 @@ const VectorItemArt: React.FC<{ itemId: string }> = ({ itemId }) => {
   }
 
   if (meta.slotCategory === 'melee') {
-    const isHatchet = itemId === 'tactical_hatchet';
-    const isShovel = itemId === 'folding_shovel';
-    const isCrowbar = itemId === 'crowbar';
-    if (isHatchet) {
+    if (itemId === 'tactical_hatchet' || itemId === 'tomahawk' || itemId === 'tactical_axe') {
       return (
         <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
-          <path d="M16 50 42 24" stroke="#92400e" strokeWidth="5.5" strokeLinecap="round" />
+          <path d="M16 50 42 24" stroke={itemId === 'tactical_axe' ? '#475569' : '#92400e'} strokeWidth="5.5" strokeLinecap="round" />
           <path d="M34 14h16l-2 16-14-4 0-12Z" fill="#cbd5e1" stroke="#f8fafc" strokeWidth="2" strokeLinejoin="round" />
         </svg>
       );
     }
-    if (isShovel) {
+    if (itemId === 'folding_shovel') {
       return (
         <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
           <path d="M18 48 40 26" stroke="#78716c" strokeWidth="5" strokeLinecap="round" />
@@ -204,7 +201,7 @@ const VectorItemArt: React.FC<{ itemId: string }> = ({ itemId }) => {
         </svg>
       );
     }
-    if (isCrowbar) {
+    if (itemId === 'crowbar') {
       return (
         <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
           <path
@@ -217,6 +214,31 @@ const VectorItemArt: React.FC<{ itemId: string }> = ({ itemId }) => {
         </svg>
       );
     }
+    if (itemId === 'katana' || itemId === 'wakizashi') {
+      return (
+        <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+          <path d="M12 52 22 42" stroke="#991b1b" strokeWidth="5" strokeLinecap="round" />
+          <path d="M20 38 26 44" stroke="#fbbf24" strokeWidth="3.5" strokeLinecap="round" />
+          <path d="M23 41Q40 26 53 11l-3 9Q39 33 26 43Z" fill="#e2e8f0" stroke="#f8fafc" strokeWidth="1.6" strokeLinejoin="round" />
+        </svg>
+      );
+    }
+    if (itemId === 'karambit') {
+      return (
+        <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+          <circle cx="19" cy="44" r="5" stroke="#fbbf24" strokeWidth="3" />
+          <path d="M23 40c5-7 13-16 26-18-5 10-11 17-21 21Z" fill="#cbd5e1" stroke="#38bdf8" strokeWidth="2" strokeLinejoin="round" />
+        </svg>
+      );
+    }
+    if (itemId === 'kukri' || itemId === 'kora' || itemId === 'khadga' || itemId === 'machete') {
+      return (
+        <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+          <path d="M14 50 24 40" stroke="#78350f" strokeWidth="5.5" strokeLinecap="round" />
+          <path d="M23 39c8-9 18-22 28-23-1 11-9 21-22 27Z" fill="#d6d3d1" stroke="#f5f5f4" strokeWidth="1.8" strokeLinejoin="round" />
+        </svg>
+      );
+    }
     return (
       <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
         <path d="M14 50 26 38" stroke="#44403c" strokeWidth="6" strokeLinecap="round" />
@@ -226,28 +248,39 @@ const VectorItemArt: React.FC<{ itemId: string }> = ({ itemId }) => {
     );
   }
 
-  // Firearm Silhouettes by weapon category
+  // Firearm Silhouettes differentiated by weapon category & sub-family
   const cat = meta.weaponCategory;
   if (cat === 'pistol') {
+    const isHeavy = itemId === 'desert_eagle';
+    const isClassic = itemId === 'm1911' || itemId === 'tt33';
     return (
       <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
         <path
-          d="M15 22h33v9H28l-4 17H16l3-17h-4v-9Z"
-          fill="#94a3b8"
+          d={isHeavy ? 'M12 20h40v10H29l-4 18H16l3-18h-7v-10Z' : 'M15 22h33v9H28l-4 17H16l3-17h-4v-9Z'}
+          fill={isHeavy ? '#e2e8f0' : isClassic ? '#64748b' : '#94a3b8'}
           stroke="#f8fafc"
           strokeWidth="2"
           strokeLinejoin="round"
         />
+        {isClassic && <path d="M19 32h7l-2 14h-7Z" fill="#92400e" />}
         <rect x="26" y="31" width="7" height="6" rx="1" stroke="#cbd5e1" strokeWidth="1.5" />
       </svg>
     );
   }
 
   if (cat === 'sniper' || cat === 'dmr') {
+    const isWoodStock = itemId === 'kar98k' || itemId === 'mosin_nagant' || itemId === 'sks' || itemId === 'svd';
+    const isHeavy50 = itemId === 'barrett_m82';
     return (
       <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
-        <path d="M6 34h12l4-4h34v4H36l-4 7h-6l1-7H6v-4Z" fill="#9ca3af" stroke="#f8fafc" strokeWidth="1.8" strokeLinejoin="round" />
-        <rect x="21" y="21" width="16" height="5" rx="2" fill="#38bdf8" stroke="#e0f2fe" strokeWidth="1.5" />
+        <path
+          d={isHeavy50 ? 'M5 33h13l4-4h37v5H38l-2 9h-8l1-9H5v-1Z' : 'M6 34h12l4-4h34v4H36l-4 7h-6l1-7H6v-4Z'}
+          fill={isWoodStock ? '#92400e' : isHeavy50 ? '#64748b' : '#9ca3af'}
+          stroke="#f8fafc"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        <rect x="21" y="21" width="16" height="5" rx="2" fill={isHeavy50 ? '#f59e0b' : '#38bdf8'} stroke="#e0f2fe" strokeWidth="1.5" />
         <path d="M25 26v4M33 26v4" stroke="#cbd5e1" strokeWidth="2" />
       </svg>
     );
@@ -275,10 +308,18 @@ const VectorItemArt: React.FC<{ itemId: string }> = ({ itemId }) => {
   }
 
   if (cat === 'shotgun') {
+    const isTacticalMag = itemId === 'saiga12' || itemId === 'spas12' || itemId === 'keltec_ksg';
     return (
       <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
-        <path d="M8 38l11-9h35v5H27l-5 8H8v-4Z" fill="#a8a29e" stroke="#f5f5f4" strokeWidth="1.8" strokeLinejoin="round" />
-        <rect x="30" y="33" width="14" height="4" rx="1" fill="#b45309" />
+        <path
+          d="M8 38l11-9h35v5H27l-5 8H8v-4Z"
+          fill={isTacticalMag ? '#64748b' : '#a8a29e'}
+          stroke="#f5f5f4"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        <rect x="30" y="33" width="14" height="4" rx="1" fill={isTacticalMag ? '#ef4444' : '#b45309'} />
+        {itemId === 'saiga12' && <rect x="28" y="37" width="5" height="9" fill="#334155" />}
       </svg>
     );
   }
@@ -292,7 +333,43 @@ const VectorItemArt: React.FC<{ itemId: string }> = ({ itemId }) => {
     );
   }
 
-  // Assault Rifle / SMG default
+  if (cat === 'smg') {
+    const isCompactGrip = itemId === 'uzi' || itemId === 'mac10' || itemId === 'mp7';
+    const isP90 = itemId === 'p90';
+    return (
+      <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+        <path
+          d={isP90 ? 'M14 31h28l6 4v6H20l-4 7h-6l4-17Z' : 'M14 33l8-5h24v5H34l2 12h-5l-2-12h-5l-2 9h-5l1-9h-4Z'}
+          fill="#94a3b8"
+          stroke="#e2e8f0"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        <rect x={isCompactGrip ? '26' : '30'} y="34" width="4" height="11" rx="1" fill="#38bdf8" />
+      </svg>
+    );
+  }
+
+  // Assault Rifle sub-silhouettes (AK wood/curved mag vs Bullpup vs NATO Tactical AR)
+  const isAk = itemId === 'ak103' || itemId === 'akm' || itemId === 'galil_ace32';
+  const isBullpup = itemId === 'famas' || itemId === 'aug_a3' || itemId === 'qbz95';
+  if (isAk) {
+    return (
+      <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+        <path d="M8 37l11-8h33v5H37c2 5 4 9 6 12l-5 1c-3-4-4-8-6-13h-8l-3 9h-5l2-6H8Z" fill="#b45309" stroke="#fde68a" strokeWidth="1.8" strokeLinejoin="round" />
+        <rect x="20" y="29" width="18" height="5" fill="#475569" />
+      </svg>
+    );
+  }
+  if (isBullpup) {
+    return (
+      <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+        <path d="M12 31h38v5H35l-2 10h-6l1-10H19l-2 11h-6l1-16Z" fill="#9ca3af" stroke="#f8fafc" strokeWidth="1.8" strokeLinejoin="round" />
+        <path d="M22 25h16v4H22Z" fill="#fbbf24" />
+      </svg>
+    );
+  }
+
   return (
     <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
       <path

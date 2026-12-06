@@ -451,9 +451,15 @@ function createChestFromDef(
   def: ChestSpawnDef,
   puzzleCode: string,
   forceKeycard?: boolean,
-  forceClue?: boolean
+  forceClue?: boolean,
+  usedWeaponIds?: Set<string>
 ): BunkerChestState {
-  const rolled = generateChestLootContents(def.containerType, def.bunkerArchetype, puzzleCode);
+  const rolled = generateChestLootContents(
+    def.containerType,
+    def.bunkerArchetype,
+    puzzleCode,
+    usedWeaponIds
+  );
   const bonusAttachment =
     def.containerType === 'weapon_case' || def.containerType === 'armory_stash' || Math.random() < 0.25
       ? rollRandomAttachment()
@@ -492,6 +498,7 @@ function createBunkerAndChests(mapId: MapId): {
   const puzzleCode = Math.floor(1000 + Math.random() * 9000).toString();
   const chests: Record<string, BunkerChestState> = {};
   const chestDefs = new Map<string, ChestSpawnDef>();
+  const usedWeaponIds = new Set<string>();
 
   const supplyBoxes = layout.worldChests.filter((c) => c.containerType === 'supply_box');
   const guaranteedKeycardId = supplyBoxes[0]?.id;
@@ -503,7 +510,8 @@ function createBunkerAndChests(mapId: MapId): {
       def,
       puzzleCode,
       def.id === guaranteedKeycardId,
-      def.id === guaranteedClueId && def.id !== guaranteedKeycardId
+      def.id === guaranteedClueId && def.id !== guaranteedKeycardId,
+      usedWeaponIds
     );
   }
 
@@ -526,7 +534,8 @@ function createGroundLootEntry(
   x: number,
   y: number,
   z: number,
-  forceType?: LootItemNetwork['type']
+  forceType?: LootItemNetwork['type'],
+  usedWeaponIds?: Set<string>
 ): LootItemNetwork {
   const typeRoll = Math.random();
   const rarity = rollWeightedRarity();
@@ -545,7 +554,8 @@ function createGroundLootEntry(
       : 'attachment');
 
   if (chosenType === 'weapon') {
-    const weapon = getRandomWeightedWeapon();
+    const weapon = getRandomWeightedWeapon({ excludeIds: usedWeaponIds });
+    usedWeaponIds?.add(weapon.id);
     return {
       id: lootId,
       type: 'weapon',
@@ -649,6 +659,7 @@ function initLootForMap(mapId: MapId): Map<string, LootItemNetwork> {
   const lootMap = new Map<string, LootItemNetwork>();
   const layout = getMapLayout(mapId, false);
   const spreadRadius = layout.halfExtent - 8;
+  const usedGroundWeapons = new Set<string>();
 
   let spawned = 0;
   let attempts = 0;
@@ -669,7 +680,7 @@ function initLootForMap(mapId: MapId): Map<string, LootItemNetwork> {
     if (isPointBlocked(layout, x, 0.3, z, 1.35)) continue;
 
     const lootId = `loot_${spawned}_${Math.random().toString(36).substring(2, 5)}`;
-    lootMap.set(lootId, createGroundLootEntry(lootId, x, 0.25, z));
+    lootMap.set(lootId, createGroundLootEntry(lootId, x, 0.25, z, undefined, usedGroundWeapons));
     spawned++;
   }
 
@@ -2426,7 +2437,7 @@ export class GameRoomManager {
       [player.state.x, player.state.z],
       dynColliders
     );
-    const loadout = generateRandomPlayerLoadout();
+    const loadout = generateRandomPlayerLoadout(player.state.loadoutSlots);
     const slotAmmo = initSlotAmmoForLoadout(loadout);
     const throwables = createInitialThrowables();
     const grenadeTotal = throwables.frag + throwables.smoke + throwables.flash + throwables.molotov;
@@ -2513,12 +2524,22 @@ export class GameRoomManager {
       }
     }
 
-    // 1b. Chest & Ground Loot Respawn Cooldowns
+    // 1b. Chest & Ground Loot Respawn Cooldowns (exclude active weapons so respawned containers stay fresh)
     for (const [chestId, chest] of Object.entries(room.bunker.chests)) {
       if (chest.isOpen && chest.respawnAt && now >= chest.respawnAt) {
         const def = room.chestDefs.get(chestId);
         if (def) {
-          room.bunker.chests[chestId] = createChestFromDef(def, room.bunker.puzzleCode);
+          const activeChestWeaponIds = new Set<string>();
+          for (const other of Object.values(room.bunker.chests)) {
+            if (other.rewardWeaponId) activeChestWeaponIds.add(other.rewardWeaponId);
+          }
+          room.bunker.chests[chestId] = createChestFromDef(
+            def,
+            room.bunker.puzzleCode,
+            false,
+            false,
+            activeChestWeaponIds
+          );
         }
       }
     }
@@ -2527,7 +2548,11 @@ export class GameRoomManager {
         if (lootId.startsWith('drop_') || lootId === 'loot_bunker_vault') {
           room.loot.delete(lootId);
         } else {
-          room.loot.set(lootId, createGroundLootEntry(lootId, item.x, item.y, item.z));
+          const activeGroundWeapons = new Set<string>();
+          for (const other of room.loot.values()) {
+            if (!other.taken && other.type === 'weapon') activeGroundWeapons.add(other.itemId);
+          }
+          room.loot.set(lootId, createGroundLootEntry(lootId, item.x, item.y, item.z, undefined, activeGroundWeapons));
         }
       }
     }
@@ -3968,7 +3993,6 @@ export class GameRoomManager {
         const emptySlot = allowedSlots.find((s) => !slots[s]);
         const explicitSlot =
           typeof msg.targetSlot === 'number' && allowedSlots.includes(msg.targetSlot) ? msg.targetSlot : undefined;
-        const autoSingleSlot = allowedSlots.length === 1 ? allowedSlots[0] : undefined;
 
         if (existingSlot !== undefined) {
           chest.rewardWeaponClaimed = true;
@@ -3976,9 +4000,8 @@ export class GameRoomManager {
           if (p.slotAmmo[existingSlot]) p.slotAmmo[existingSlot].reserve += bonus;
           if (p.state.weaponSlot === existingSlot) p.state.reserveAmmo += bonus;
           collectedItems.push(`+${bonus} ${rewardWep.name} Ammo`);
-        } else if (explicitSlot !== undefined || emptySlot !== undefined || autoSingleSlot !== undefined) {
-          const targetSlotIdx =
-            explicitSlot !== undefined ? explicitSlot : emptySlot !== undefined ? emptySlot : autoSingleSlot!;
+        } else if (explicitSlot !== undefined || emptySlot !== undefined) {
+          const targetSlotIdx = explicitSlot !== undefined ? explicitSlot : emptySlot!;
           const prevDroppedId = equipWeaponIntoSlot(rewardWep.id, targetSlotIdx);
           chest.rewardWeaponClaimed = true;
           collectedItems.push(`${rewardWep.name} [Slot ${targetSlotIdx + 1}]`);

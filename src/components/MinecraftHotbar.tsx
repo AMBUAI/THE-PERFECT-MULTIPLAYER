@@ -3,9 +3,7 @@ import { Backpack } from 'lucide-react';
 import { PlayerNetworkState } from '../../shared/types.ts';
 import {
   FOOD_CATALOG,
-  STARTER_MELEE_ID,
-  STARTER_PISTOL_ID,
-  STARTER_SECONDARY_ID,
+  getWeaponHotbarShortLabel,
   STARTER_WEAPON_ID,
   WEAPON_CATALOG,
 } from '../../shared/weapons.ts';
@@ -43,14 +41,17 @@ export const MinecraftHotbar: React.FC<MinecraftHotbarProps> = ({
   scale = 1,
   highContrast = false,
 }) => {
-  const slotWepIds = [
-    playerState?.loadoutSlots?.[0] ?? (playerState?.weaponSlot === 0 ? activeWeaponId : STARTER_WEAPON_ID),
-    playerState?.loadoutSlots?.[1] ?? (playerState?.weaponSlot === 1 ? activeWeaponId : STARTER_SECONDARY_ID),
-    playerState?.loadoutSlots?.[2] ?? (playerState?.weaponSlot === 2 ? activeWeaponId : STARTER_PISTOL_ID),
-    playerState?.loadoutSlots?.[3] ?? (playerState?.weaponSlot === 3 ? activeWeaponId : STARTER_MELEE_ID),
-  ];
-
+  const hasServerLoadout = Array.isArray(playerState?.loadoutSlots) && playerState.loadoutSlots.length === 4;
   const activeSlot = playerState?.weaponSlot ?? 0;
+  const slotWepIds = hasServerLoadout
+    ? [
+        playerState!.loadoutSlots![0] || '',
+        playerState!.loadoutSlots![1] || '',
+        playerState!.loadoutSlots![2] || '',
+        playerState!.loadoutSlots![3] || '',
+      ]
+    : [0, 1, 2, 3].map((idx) => (idx === activeSlot ? activeWeaponId : ''));
+
   const activeWep = WEAPON_CATALOG[activeWeaponId] || WEAPON_CATALOG[STARTER_WEAPON_ID];
   const grenadesCount = playerState?.grenades ?? 0;
   const medkitsCount = playerState?.medkits ?? 0;
@@ -61,16 +62,19 @@ export const MinecraftHotbar: React.FC<MinecraftHotbarProps> = ({
   const hasKeycard = !!playerState?.hasKeycard;
   const discoveredCode = playerState?.discoveredCode;
 
+  const slotSizeClass = compact ? 'w-7 h-8' : 'w-9 h-10 sm:w-11 sm:h-11';
+  const weaponSlotSizeClass = compact ? 'w-8 h-8' : 'w-10 h-10 sm:w-12 sm:h-12';
+  const slotBaseClass =
+    `relative ${slotSizeClass} rounded-[4px] flex items-center justify-center shrink-0 transition duration-100 touch-manipulation select-none active:scale-95 border-2 shadow-[inset_2px_2px_0_rgba(0,0,0,0.78),inset_-2px_-2px_0_rgba(255,255,255,0.08)]`;
+  const weaponSlotBaseClass =
+    `relative ${weaponSlotSizeClass} rounded-[4px] flex items-center justify-center shrink-0 transition duration-100 touch-manipulation select-none active:scale-95 border-2 shadow-[inset_2px_2px_0_rgba(0,0,0,0.78),inset_-2px_-2px_0_rgba(255,255,255,0.08)]`;
+
   const totalCarriedGear =
     grenadesCount +
     medkitsCount +
     foodCount +
     (hasKeycard ? 1 : 0) +
     (discoveredCode ? 1 : 0);
-
-  const slotSizeClass = compact ? 'w-7 h-7' : 'w-9 h-9 sm:w-11 sm:h-11';
-  const slotBaseClass =
-    `relative ${slotSizeClass} rounded-[4px] flex items-center justify-center shrink-0 transition duration-100 touch-manipulation select-none active:scale-95 border-2 shadow-[inset_2px_2px_0_rgba(0,0,0,0.78),inset_-2px_-2px_0_rgba(255,255,255,0.08)]`;
 
   return (
     <div
@@ -93,8 +97,8 @@ export const MinecraftHotbar: React.FC<MinecraftHotbarProps> = ({
       >
       {/* Active Item Caption (Hidden in compact landscape so center sightline stays wide open) */}
       {!compact && (
-        <div className={`hidden sm:flex items-center gap-2 px-2.5 py-0.5 rounded bg-neutral-950/85 border text-[10px] font-mono text-neutral-200 shadow-md whitespace-nowrap ${highContrast ? 'border-white/60' : 'border-white/10'}`}>
-          <span className="font-bold text-amber-300">{activeWep.name}</span>
+        <div className={`flex items-center gap-2 px-2.5 py-0.5 rounded bg-neutral-950/85 border text-[10px] font-mono text-neutral-200 shadow-md whitespace-nowrap ${highContrast ? 'border-white/60' : 'border-white/10'}`}>
+          <span className={`font-bold ${getRarityTheme(activeWep.rarity).textClass}`}>{activeWep.name}</span>
           {activeWep.category !== 'melee' && (
             <span className="text-neutral-400 tabular-nums">
               {playerState?.ammo ?? activeWep.magazineSize}/{playerState?.reserveAmmo ?? activeWep.reserveAmmo}
@@ -115,6 +119,7 @@ export const MinecraftHotbar: React.FC<MinecraftHotbarProps> = ({
           const isSelected = activeSlot === item.slot;
           const wep = item.id ? WEAPON_CATALOG[item.id] : undefined;
           const rarity = wep ? getRarityTheme(wep.rarity) : null;
+          const shortTag = item.id ? getWeaponHotbarShortLabel(item.id) : item.role;
 
           return (
             <button
@@ -123,16 +128,16 @@ export const MinecraftHotbar: React.FC<MinecraftHotbarProps> = ({
               disabled={item.empty}
               onClick={() => onSwitchSlot(item.slot)}
               title={wep ? `[${item.key}] ${wep.name} (${item.role})` : `[${item.key}] Empty`}
-              className={`${slotBaseClass} ${
+              className={`${weaponSlotBaseClass} ${
                 isSelected
                   ? 'bg-neutral-700 border-amber-300 shadow-[0_0_0_1px_#fbbf24,inset_2px_2px_0_rgba(255,255,255,0.15)]'
                   : item.empty
                   ? 'bg-neutral-950/90 border-neutral-800 cursor-default'
-                  : 'bg-neutral-800/95 border-neutral-600 hover:border-neutral-300'
+                  : `bg-neutral-800/95 ${rarity?.borderClass || 'border-neutral-600'} ${rarity?.glowClass || ''} hover:border-neutral-300`
               }`}
             >
               <span
-                className={`absolute top-0.5 left-1 text-[8px] font-mono font-black leading-none ${
+                className={`absolute top-0.5 left-0.5 text-[7px] sm:text-[8px] font-mono font-black leading-none z-10 ${
                   isSelected ? 'text-amber-300' : 'text-neutral-400'
                 }`}
               >
@@ -140,16 +145,25 @@ export const MinecraftHotbar: React.FC<MinecraftHotbarProps> = ({
               </span>
               {rarity && !item.empty && (
                 <span
-                  className={`absolute top-0.5 right-0.5 text-[7px] font-mono font-black leading-none ${rarity.textClass}`}
+                  className={`absolute top-0.5 right-0.5 text-[7px] font-mono font-black leading-none z-10 ${rarity.textClass}`}
                   title={rarity.label}
                 >
                   {rarity.symbol}
                 </span>
               )}
               {item.id ? (
-                <ItemThumbnail itemId={item.id} size="md" className="p-0.5" />
+                <>
+                  <ItemThumbnail itemId={item.id} size="md" className="p-0.5 -mt-1.5" />
+                  <span
+                    className={`absolute bottom-0 inset-x-0 text-center px-0.5 bg-black/80 text-[6px] sm:text-[7px] font-mono font-black tracking-tighter leading-tight truncate ${
+                      isSelected ? 'text-amber-200' : rarity?.textClass || 'text-neutral-200'
+                    }`}
+                  >
+                    {shortTag}
+                  </span>
+                </>
               ) : (
-                <span className="text-[8px] font-mono text-neutral-600 uppercase">{item.role}</span>
+                <span className="text-[7px] font-mono text-neutral-600 uppercase">{item.role}</span>
               )}
               <span className="sr-only">{wep?.name || item.role}</span>
             </button>

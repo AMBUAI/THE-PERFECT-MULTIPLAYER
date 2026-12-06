@@ -18,7 +18,11 @@ import {
   Shirt,
 } from 'lucide-react';
 import { soundEngine } from '../audio/SoundSystem.ts';
-import { HUD_LAYOUT_STORAGE_KEY, HUD_OPACITY_STORAGE_KEY } from './HudEditorModal.tsx';
+import {
+  HUD_BUTTON_SIZES_STORAGE_KEY,
+  HUD_LAYOUT_STORAGE_KEY,
+  HUD_OPACITY_STORAGE_KEY,
+} from './HudEditorModal.tsx';
 
 interface SettingsModalProps {
   onClose: () => void;
@@ -159,6 +163,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     localStorage.setItem('tpm_high_contrast', 'false');
     localStorage.setItem('tpm_reduced_motion', 'false');
     localStorage.removeItem(HUD_LAYOUT_STORAGE_KEY);
+    localStorage.removeItem(HUD_BUTTON_SIZES_STORAGE_KEY);
 
     soundEngine.setMasterVolume(0.8);
     soundEngine.setSfxVolume(0.9);
@@ -645,7 +650,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         className="w-full min-h-[48px] py-2.5 px-4 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-300 font-mono font-bold text-xs uppercase flex items-center justify-center gap-2 transition active:scale-95 touch-manipulation"
                       >
                         <Move className="w-4 h-4" />
-                        <span>Customize HUD Layout</span>
+                        <span>Customize HUD &amp; Button Sizes</span>
                       </button>
                     )}
                   </div>

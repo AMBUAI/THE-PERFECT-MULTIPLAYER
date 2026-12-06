@@ -3198,7 +3198,11 @@ export class GameRoomManager {
     // Speed scales strictly with dt (m/s * dt), eliminating flood speed-hack
     const metersPerSec = (activeSlide ? 9.2 : activeSprint ? 7.4 : input.isCrouching ? 2.8 : input.isProne ? 1.6 : 5.0) * speedBuff;
     const step = metersPerSec * dt;
-    const moveVec = computeHorizontalMoveVector(yaw, forward, strafe);
+    const moveVec = computeHorizontalMoveVector(
+      yaw,
+      activeSlide ? 1 : forward,
+      activeSlide ? strafe * 0.25 : strafe
+    );
 
     const moveX = moveVec.x * step;
     const moveZ = moveVec.z * step;

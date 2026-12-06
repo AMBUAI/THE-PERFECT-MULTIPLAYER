@@ -11,8 +11,12 @@ export interface HudClusterLayout {
 
 export type HudLayoutConfig = Record<HudClusterId, HudClusterLayout>;
 
+export type CustomActionButtonId = 'jump' | 'slide' | 'crouch' | 'prone' | 'fire';
+export type HudButtonSizes = Record<CustomActionButtonId, number>;
+
 export const HUD_LAYOUT_STORAGE_KEY = 'tpm_hud_layout_v1';
 export const HUD_OPACITY_STORAGE_KEY = 'tpm_hud_opacity';
+export const HUD_BUTTON_SIZES_STORAGE_KEY = 'tpm_hud_button_sizes_v1';
 
 export const DEFAULT_HUD_LAYOUT: HudLayoutConfig = {
   topBar: { offsetX: 0, offsetY: 0, scale: 1 },
@@ -22,6 +26,22 @@ export const DEFAULT_HUD_LAYOUT: HudLayoutConfig = {
   hotbar: { offsetX: 0, offsetY: 0, scale: 1 },
   radio: { offsetX: 0, offsetY: 0, scale: 1 },
 };
+
+export const DEFAULT_HUD_BUTTON_SIZES: HudButtonSizes = {
+  jump: 1,
+  slide: 1,
+  crouch: 1,
+  prone: 1,
+  fire: 1,
+};
+
+const BUTTON_SIZE_META: Array<{ id: CustomActionButtonId; label: string; short: string }> = [
+  { id: 'jump', label: 'Jump', short: 'JMP' },
+  { id: 'slide', label: 'Slide', short: 'SLD' },
+  { id: 'crouch', label: 'Crouch', short: 'CRH' },
+  { id: 'prone', label: 'Prone', short: 'PRN' },
+  { id: 'fire', label: 'Fire', short: 'FIRE' },
+];
 
 const CLUSTER_META: Array<{
   id: HudClusterId;
@@ -67,10 +87,10 @@ const CLUSTER_META: Array<{
   },
   {
     id: 'actionPad',
-    label: 'Combat Pads (Touch)',
-    baseClass: 'bottom-6 right-5',
-    sizeClass: 'w-28 h-24',
-    description: 'Fire, ADS, crouch, jump, reload, and interact cluster.',
+    label: 'Combat & Stance',
+    baseClass: 'bottom-5 right-5',
+    sizeClass: 'w-32 h-28',
+    description: 'Jump, Slide, Crouch & Prone above Fire, plus ADS, reload & tacticals.',
   },
 ];
 
@@ -89,6 +109,7 @@ export function loadHudLayout(): HudLayoutConfig {
     radio: { ...DEFAULT_HUD_LAYOUT.radio },
   };
   try {
+    if (typeof localStorage === 'undefined') return base;
     const raw = localStorage.getItem(HUD_LAYOUT_STORAGE_KEY);
     if (!raw) return base;
     const parsed = JSON.parse(raw) as Partial<Record<HudClusterId, Partial<HudClusterLayout>>>;
@@ -108,10 +129,43 @@ export function loadHudLayout(): HudLayoutConfig {
   return base;
 }
 
+export function loadHudButtonSizes(): HudButtonSizes {
+  const base: HudButtonSizes = { ...DEFAULT_HUD_BUTTON_SIZES };
+  try {
+    if (typeof localStorage === 'undefined') return base;
+    const raw = localStorage.getItem(HUD_BUTTON_SIZES_STORAGE_KEY);
+    if (!raw) return base;
+    const parsed = JSON.parse(raw) as Partial<Record<CustomActionButtonId, unknown>>;
+    for (const id of Object.keys(base) as CustomActionButtonId[]) {
+      const rawVal = parsed?.[id];
+      if (rawVal !== undefined && rawVal !== null) {
+        const num = Number(rawVal);
+        if (Number.isFinite(num)) {
+          base[id] = Math.round(clampNum(num, 0.7, 1.5) * 100) / 100;
+        }
+      }
+    }
+  } catch {
+    // Fallback cleanly to defaults
+  }
+  return base;
+}
+
 export function saveHudLayout(layout: HudLayoutConfig, opacityPercent: number): void {
   localStorage.setItem(HUD_LAYOUT_STORAGE_KEY, JSON.stringify(layout));
   localStorage.setItem(HUD_OPACITY_STORAGE_KEY, String(Math.round(clampNum(opacityPercent, 35, 100))));
   localStorage.setItem('tpm_hud_scale', String(Math.round(layout.hotbar.scale * 100)));
+}
+
+export function saveHudButtonSizes(sizes: HudButtonSizes): void {
+  const sanitized: HudButtonSizes = {
+    jump: Math.round(clampNum(sizes.jump, 0.7, 1.5) * 100) / 100,
+    slide: Math.round(clampNum(sizes.slide, 0.7, 1.5) * 100) / 100,
+    crouch: Math.round(clampNum(sizes.crouch, 0.7, 1.5) * 100) / 100,
+    prone: Math.round(clampNum(sizes.prone, 0.7, 1.5) * 100) / 100,
+    fire: Math.round(clampNum(sizes.fire, 0.7, 1.5) * 100) / 100,
+  };
+  localStorage.setItem(HUD_BUTTON_SIZES_STORAGE_KEY, JSON.stringify(sanitized));
 }
 
 interface HudEditorModalProps {
@@ -123,12 +177,14 @@ interface HudEditorModalProps {
 export const HudEditorModal: React.FC<HudEditorModalProps> = ({ isOpen, onClose, onSaved }) => {
   const [layout, setLayout] = useState<HudLayoutConfig>(() => loadHudLayout());
   const [initialJson, setInitialJson] = useState<string>('');
+  const [buttonSizes, setButtonSizes] = useState<HudButtonSizes>(() => loadHudButtonSizes());
+  const [initialButtonSizesJson, setInitialButtonSizesJson] = useState<string>('');
   const [hudOpacity, setHudOpacity] = useState<number>(() => {
     const parsed = parseInt(localStorage.getItem(HUD_OPACITY_STORAGE_KEY) || '100', 10);
     return Number.isNaN(parsed) ? 100 : clampNum(parsed, 35, 100);
   });
   const [initialOpacity, setInitialOpacity] = useState<number>(100);
-  const [selected, setSelected] = useState<HudClusterId>('hotbar');
+  const [selected, setSelected] = useState<HudClusterId>('actionPad');
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   const stageRef = useRef<HTMLDivElement>(null);
@@ -143,10 +199,13 @@ export const HudEditorModal: React.FC<HudEditorModalProps> = ({ isOpen, onClose,
   useEffect(() => {
     if (!isOpen) return;
     const loaded = loadHudLayout();
+    const loadedSizes = loadHudButtonSizes();
     const parsedOp = parseInt(localStorage.getItem(HUD_OPACITY_STORAGE_KEY) || '100', 10);
     const op = Number.isNaN(parsedOp) ? 100 : clampNum(parsedOp, 35, 100);
     setLayout(loaded);
     setInitialJson(JSON.stringify(loaded));
+    setButtonSizes(loadedSizes);
+    setInitialButtonSizesJson(JSON.stringify(loadedSizes));
     setHudOpacity(op);
     setInitialOpacity(op);
     setConfirmDiscard(false);
@@ -185,7 +244,10 @@ export const HudEditorModal: React.FC<HudEditorModalProps> = ({ isOpen, onClose,
 
   if (!isOpen) return null;
 
-  const isDirty = JSON.stringify(layout) !== initialJson || hudOpacity !== initialOpacity;
+  const isDirty =
+    JSON.stringify(layout) !== initialJson ||
+    JSON.stringify(buttonSizes) !== initialButtonSizesJson ||
+    hudOpacity !== initialOpacity;
   const activeMeta = CLUSTER_META.find((c) => c.id === selected)!;
   const activeCfg = layout[selected];
 
@@ -199,6 +261,7 @@ export const HudEditorModal: React.FC<HudEditorModalProps> = ({ isOpen, onClose,
 
   const handleSave = () => {
     saveHudLayout(layout, hudOpacity);
+    saveHudButtonSizes(buttonSizes);
     onSaved?.();
     onClose();
   };
@@ -212,6 +275,7 @@ export const HudEditorModal: React.FC<HudEditorModalProps> = ({ isOpen, onClose,
       hotbar: { ...DEFAULT_HUD_LAYOUT.hotbar },
       radio: { ...DEFAULT_HUD_LAYOUT.radio },
     });
+    setButtonSizes({ ...DEFAULT_HUD_BUTTON_SIZES });
     setHudOpacity(100);
   };
 
@@ -222,18 +286,25 @@ export const HudEditorModal: React.FC<HudEditorModalProps> = ({ isOpen, onClose,
     }));
   };
 
+  const updateButtonSize = (id: CustomActionButtonId, percent: number) => {
+    setButtonSizes((prev) => ({
+      ...prev,
+      [id]: Math.round(clampNum(percent / 100, 0.7, 1.5) * 100) / 100,
+    }));
+  };
+
   return (
-    <div className="fixed inset-0 z-[125] bg-black/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-6">
-      <div className="bg-neutral-900 border border-neutral-700/80 rounded-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
+    <div className="fixed inset-0 z-[125] bg-black/90 backdrop-blur-md flex items-center justify-center p-2 sm:p-5">
+      <div className="bg-neutral-900 border border-neutral-700/80 rounded-2xl w-full max-w-5xl max-h-[94dvh] flex flex-col overflow-hidden shadow-2xl">
         {/* Header */}
-        <div className="px-5 py-4 bg-neutral-950/90 border-b border-neutral-800 flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-3 sm:py-4 bg-neutral-950/90 border-b border-neutral-800 flex items-center justify-between shrink-0">
           <div>
-            <h2 className="text-lg font-black uppercase tracking-wider text-white flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-black uppercase tracking-wider text-white flex items-center gap-2">
               <Move className="w-5 h-5 text-amber-400" />
-              HUD Layout Customizer
+              HUD Layout &amp; Button Size Customizer
             </h2>
             <p className="text-[11px] text-neutral-400">
-              Drag any HUD cluster within safe screen bounds or fine-tune scale and opacity.
+              Drag HUD clusters within safe bounds or customize Jump, Slide, Crouch, Prone &amp; Fire sizes.
             </p>
           </div>
           <button
@@ -246,9 +317,9 @@ export const HudEditorModal: React.FC<HudEditorModalProps> = ({ isOpen, onClose,
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="flex-1 overflow-y-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4">
           {/* Interactive Safe-Area Preview */}
-          <div className="lg:col-span-8 flex flex-col gap-2">
+          <div className="lg:col-span-7 flex flex-col gap-2">
             <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-neutral-400 font-bold">
               <span>Viewport Preview (Safe-Area Clamped)</span>
               <span>Selected: {activeMeta.label}</span>
@@ -296,21 +367,57 @@ export const HudEditorModal: React.FC<HudEditorModalProps> = ({ isOpen, onClose,
                         : 'bg-black/65 border-neutral-600/80 text-neutral-200 hover:border-neutral-400 z-10'
                     }`}
                   >
-                    <span className="text-[10px] font-black uppercase tracking-wider leading-tight">
-                      {cluster.label}
-                    </span>
-                    <span className="text-[9px] font-mono text-neutral-300/80 mt-0.5">
-                      {Math.round(cfg.scale * 100)}%
-                    </span>
+                    {cluster.id === 'actionPad' ? (
+                      <div className="flex flex-col items-center justify-center gap-1 pointer-events-none">
+                        <div className="grid grid-cols-2 gap-0.5 items-center justify-items-center">
+                          {(['jump', 'slide', 'crouch', 'prone'] as CustomActionButtonId[]).map((btnId) => {
+                            const meta = BUTTON_SIZE_META.find((b) => b.id === btnId)!;
+                            const s = buttonSizes[btnId];
+                            return (
+                              <span
+                                key={btnId}
+                                style={{
+                                  width: `${Math.round(28 * s)}px`,
+                                  height: `${Math.round(14 * s)}px`,
+                                  fontSize: `${Math.round(6 * Math.min(1.2, Math.max(0.85, s)))}px`,
+                                }}
+                                className="rounded bg-neutral-900/90 border border-white/25 text-white font-mono font-bold flex items-center justify-center leading-none"
+                              >
+                                {meta.short}
+                              </span>
+                            );
+                          })}
+                        </div>
+                        <span
+                          style={{
+                            width: `${Math.round(26 * buttonSizes.fire)}px`,
+                            height: `${Math.round(26 * buttonSizes.fire)}px`,
+                            fontSize: `${Math.round(7 * Math.min(1.2, Math.max(0.85, buttonSizes.fire)))}px`,
+                          }}
+                          className="rounded-full bg-red-600/90 border border-red-300/80 text-white font-mono font-black flex items-center justify-center leading-none"
+                        >
+                          FIRE
+                        </span>
+                      </div>
+                    ) : (
+                      <>
+                        <span className="text-[10px] font-black uppercase tracking-wider leading-tight">
+                          {cluster.label}
+                        </span>
+                        <span className="text-[9px] font-mono text-neutral-300/80 mt-0.5">
+                          {Math.round(cfg.scale * 100)}%
+                        </span>
+                      </>
+                    )}
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Cluster Fine Controls */}
-          <div className="lg:col-span-4 bg-neutral-950/70 border border-neutral-800 rounded-xl p-4 flex flex-col justify-between gap-4">
-            <div className="space-y-4">
+          {/* Cluster & Button Size Fine Controls */}
+          <div className="lg:col-span-5 bg-neutral-950/70 border border-neutral-800 rounded-xl p-3.5 sm:p-4 flex flex-col justify-between gap-3.5">
+            <div className="space-y-3.5">
               <div>
                 <div className="text-[10px] font-bold uppercase tracking-widest text-amber-400 mb-1.5 flex items-center gap-1.5">
                   <Sliders className="w-3.5 h-3.5" /> Cluster Adjustment
@@ -381,6 +488,48 @@ export const HudEditorModal: React.FC<HudEditorModalProps> = ({ isOpen, onClose,
                 </div>
               </div>
 
+              {/* Per-Button Size Customization (Jump, Slide, Crouch, Prone, Fire) */}
+              <div className="pt-2.5 border-t border-neutral-800 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-amber-400">
+                    Action Button Sizes
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setButtonSizes({ ...DEFAULT_HUD_BUTTON_SIZES })}
+                    className="text-[10px] font-mono text-neutral-400 hover:text-white underline cursor-pointer"
+                  >
+                    Reset 100%
+                  </button>
+                </div>
+
+                <div className="space-y-1.5">
+                  {BUTTON_SIZE_META.map((btn) => {
+                    const pct = Math.round(buttonSizes[btn.id] * 100);
+                    return (
+                      <div key={btn.id} className="flex items-center gap-2">
+                        <span className="w-14 text-[11px] font-mono font-bold text-neutral-200 uppercase shrink-0">
+                          {btn.label}
+                        </span>
+                        <input
+                          type="range"
+                          aria-label={`${btn.label} button size`}
+                          min={70}
+                          max={150}
+                          step={5}
+                          value={pct}
+                          onChange={(e) => updateButtonSize(btn.id, Number(e.target.value))}
+                          className="flex-1 accent-amber-500 cursor-pointer h-5"
+                        />
+                        <span className="w-10 text-right text-[11px] font-mono text-amber-400 tabular-nums shrink-0">
+                          {pct}%
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="pt-2 border-t border-neutral-800">
                 <div className="flex justify-between text-xs mb-1">
                   <span className="text-neutral-300 font-bold">Global HUD Opacity</span>
@@ -410,7 +559,7 @@ export const HudEditorModal: React.FC<HudEditorModalProps> = ({ isOpen, onClose,
 
         {/* Unsaved Confirmation Banner or Footer */}
         {confirmDiscard ? (
-          <div className="px-5 py-3.5 bg-red-950/60 border-t border-red-800 flex flex-wrap items-center justify-between gap-3">
+          <div className="px-5 py-3.5 bg-red-950/60 border-t border-red-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-2 text-xs text-red-200 font-semibold">
               <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
               Discard unsaved HUD layout changes?
@@ -433,7 +582,7 @@ export const HudEditorModal: React.FC<HudEditorModalProps> = ({ isOpen, onClose,
             </div>
           </div>
         ) : (
-          <div className="px-5 py-3.5 bg-neutral-950/90 border-t border-neutral-800 flex items-center justify-between gap-3">
+          <div className="px-5 py-3.5 bg-neutral-950/90 border-t border-neutral-800 flex items-center justify-between gap-3 shrink-0">
             <span className="text-[11px] text-neutral-400">
               {isDirty ? 'Unsaved layout adjustments' : 'Layout synced with match HUD'}
             </span>

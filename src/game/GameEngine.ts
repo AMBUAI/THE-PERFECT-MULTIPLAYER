@@ -2092,23 +2092,13 @@ export class GameEngine {
           !this.inputState.isProne &&
           performance.now() >= this.slideCooldownUntil
         ) {
-          this.isSliding = true;
-          this.slideUntil = performance.now() + 580;
-          this.slideCooldownUntil = performance.now() + 950;
-          this.inputState.isCrouching = true;
-          this.inputState.isSprinting = false;
-          soundEngine.playSlide();
+          this.triggerSlide();
         } else {
-          this.inputState.isCrouching = !this.inputState.isCrouching;
-          if (this.inputState.isCrouching) this.inputState.isSprinting = false;
+          this.toggleCrouch();
         }
         break;
       case 'KeyZ':
-        this.inputState.isProne = !this.inputState.isProne;
-        if (this.inputState.isProne) {
-          this.inputState.isSprinting = false;
-          this.isSliding = false;
-        }
+        this.toggleProne();
         break;
       case 'Space':
         this.inputState.isJumping = true;
@@ -2459,6 +2449,55 @@ export class GameEngine {
     }
     this.inputState.isAiming = aiming;
     this.callbacks.onAimChange?.(aiming);
+  }
+
+  public triggerSlide(): boolean {
+    const now = performance.now();
+    if (
+      !this.localState ||
+      this.localState.isDead ||
+      !this.isGrounded ||
+      this.onLadder ||
+      this.isSliding ||
+      this.inputState.isProne ||
+      now < this.slideCooldownUntil
+    ) {
+      return false;
+    }
+    this.isSliding = true;
+    this.slideUntil = now + 580;
+    this.slideCooldownUntil = now + 950;
+    this.inputState.isCrouching = true;
+    this.inputState.isProne = false;
+    this.inputState.isSprinting = false;
+    if (this.inputState.isAiming) {
+      this.inputState.isAiming = false;
+      this.callbacks.onAimChange?.(false);
+    }
+    soundEngine.playSlide();
+    return true;
+  }
+
+  public toggleCrouch() {
+    if (this.isSliding) {
+      this.isSliding = false;
+      this.inputState.isCrouching = false;
+      return;
+    }
+    this.inputState.isCrouching = !this.inputState.isCrouching;
+    if (this.inputState.isCrouching) {
+      this.inputState.isProne = false;
+      this.inputState.isSprinting = false;
+    }
+  }
+
+  public toggleProne() {
+    this.inputState.isProne = !this.inputState.isProne;
+    if (this.inputState.isProne) {
+      this.inputState.isCrouching = false;
+      this.inputState.isSprinting = false;
+      this.isSliding = false;
+    }
   }
 
   private isNodeVisible(obj: THREE.Object3D): boolean {

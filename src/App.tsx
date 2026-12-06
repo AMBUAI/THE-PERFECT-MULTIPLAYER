@@ -926,16 +926,9 @@ export default function App() {
               }, 200);
             }
           }}
-          onCrouch={() => {
-            if (gameEngineRef.current) {
-              gameEngineRef.current.inputState.isCrouching = !gameEngineRef.current.inputState.isCrouching;
-            }
-          }}
-          onProne={() => {
-            if (gameEngineRef.current) {
-              gameEngineRef.current.inputState.isProne = !gameEngineRef.current.inputState.isProne;
-            }
-          }}
+          onSlide={() => gameEngineRef.current?.triggerSlide()}
+          onCrouch={() => gameEngineRef.current?.toggleCrouch()}
+          onProne={() => gameEngineRef.current?.toggleProne()}
           onMelee={() => gameEngineRef.current?.triggerMelee()}
           onGrenade={triggerGrenadeAction}
           onMedkit={triggerMedkitAction}

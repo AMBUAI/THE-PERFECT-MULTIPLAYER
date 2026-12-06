@@ -24,6 +24,7 @@ interface MinecraftHotbarProps {
   offsetY?: number;
   scale?: number;
   highContrast?: boolean;
+  leftHandFire?: boolean;
 }
 
 export const MinecraftHotbar: React.FC<MinecraftHotbarProps> = ({
@@ -40,6 +41,7 @@ export const MinecraftHotbar: React.FC<MinecraftHotbarProps> = ({
   offsetY = 0,
   scale = 1,
   highContrast = false,
+  leftHandFire = false,
 }) => {
   const hasServerLoadout = Array.isArray(playerState?.loadoutSlots) && playerState.loadoutSlots.length === 4;
   const activeSlot = playerState?.weaponSlot ?? 0;
@@ -80,8 +82,12 @@ export const MinecraftHotbar: React.FC<MinecraftHotbarProps> = ({
     <div
       className={
         compact
-          ? 'absolute bottom-1.5 left-[142px] right-[268px] flex flex-col items-center gap-0.5 pointer-events-none z-30'
-          : 'absolute bottom-2.5 sm:bottom-4 left-[152px] right-[282px] lg:left-1/2 lg:right-auto lg:-translate-x-1/2 flex flex-col items-center gap-1 pointer-events-none z-30'
+          ? leftHandFire
+            ? 'absolute bottom-1.5 left-[176px] right-[216px] flex flex-col items-center gap-0.5 pointer-events-none z-30'
+            : 'absolute bottom-1.5 left-[104px] right-[290px] flex flex-col items-center gap-0.5 pointer-events-none z-30'
+          : leftHandFire
+          ? 'absolute bottom-2.5 sm:bottom-4 left-[196px] right-[236px] lg:left-1/2 lg:right-auto lg:-translate-x-1/2 flex flex-col items-center gap-1 pointer-events-none z-30'
+          : 'absolute bottom-2.5 sm:bottom-4 left-[126px] right-[316px] lg:left-1/2 lg:right-auto lg:-translate-x-1/2 flex flex-col items-center gap-1 pointer-events-none z-30'
       }
       onTouchStart={(e) => e.stopPropagation()}
     >

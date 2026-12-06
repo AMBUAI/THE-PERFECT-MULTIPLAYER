@@ -36,7 +36,12 @@ import { MinecraftHotbar } from './MinecraftHotbar.tsx';
 import { BackpackFocusCategory } from './BackpackModal.tsx';
 import { ItemThumbnail } from './ItemThumbnail.tsx';
 import { getRarityTheme } from '../game/ItemIconRegistry.ts';
-import { HUD_LAYOUT_STORAGE_KEY, HUD_OPACITY_STORAGE_KEY, loadHudLayout } from './HudEditorModal.tsx';
+import {
+  HUD_LAYOUT_STORAGE_KEY,
+  HUD_OPACITY_STORAGE_KEY,
+  loadHudButtonSizes,
+  loadHudLayout,
+} from './HudEditorModal.tsx';
 
 const DEFAULT_QUICK_MESSAGES = ['Need Backup', 'Vault Open!', 'Nice Shot', 'Watch Flank', 'GG'];
 const QUICK_MSGS_STORAGE_KEY = 'tpm_quick_msgs';
@@ -81,6 +86,7 @@ interface HUDProps {
   onAim: (aiming: boolean) => void;
   onReload: () => void;
   onJump: () => void;
+  onSlide?: () => void;
   onCrouch: () => void;
   onProne: () => void;
   onMelee: () => void;
@@ -138,6 +144,7 @@ export const HUD: React.FC<HUDProps> = ({
   onAim,
   onReload,
   onJump,
+  onSlide,
   onCrouch,
   onProne,
   onGrenade,
@@ -316,6 +323,7 @@ export const HUD: React.FC<HUDProps> = ({
   const hudScaleNum = hudScale === '85' ? 0.85 : hudScale === '115' ? 1.15 : 1;
   const leftHandFire = localStorage.getItem('tpm_hud_left_fire') === 'true';
   const hudLayout = loadHudLayout();
+  const buttonSizes = loadHudButtonSizes();
   const hasCustomLayout = !!localStorage.getItem(HUD_LAYOUT_STORAGE_KEY);
   const hudOpacityParsed = parseInt(localStorage.getItem(HUD_OPACITY_STORAGE_KEY) || '100', 10);
   const hudOpacityRatio = (Number.isNaN(hudOpacityParsed) ? 100 : Math.max(35, Math.min(100, hudOpacityParsed))) / 100;
@@ -570,6 +578,20 @@ export const HUD: React.FC<HUDProps> = ({
     slotWepIds[3] ? WEAPON_CATALOG[slotWepIds[3]]?.name || slotWepIds[3] : 'EMPTY',
   ];
 
+  const getBtnSizeStyle = (
+    scale: number,
+    baseW: number,
+    baseH: number,
+    baseFont: number
+  ): React.CSSProperties => ({
+    width: `${Math.round(baseW * scale)}px`,
+    height: `${Math.round(baseH * scale)}px`,
+    fontSize: `${Math.round(baseFont * Math.min(1.25, Math.max(0.8, scale)) * 10) / 10}px`,
+  });
+
+  const fireDim = Math.round((compact ? 56 : 74) * buttonSizes.fire);
+  const fireFont = Math.round((compact ? 11 : 13) * Math.min(1.25, Math.max(0.8, buttonSizes.fire)));
+
   const fireButtonNode = (
     <button
       type="button"
@@ -588,9 +610,12 @@ export const HUD: React.FC<HUDProps> = ({
       }}
       onPointerLeave={() => onFireEnd?.()}
       onPointerCancel={() => onFireEnd?.()}
-      className={`${
-        compact ? 'w-14 h-14 text-[11px]' : 'w-14 h-14 sm:w-20 sm:h-20 text-[11px] sm:text-sm'
-      } rounded-full border-2 flex items-center justify-center text-white font-black font-mono tracking-widest active:scale-95 active:brightness-125 transition touch-none ${
+      style={{
+        width: `${fireDim}px`,
+        height: `${fireDim}px`,
+        fontSize: `${fireFont}px`,
+      }}
+      className={`rounded-full border-2 flex items-center justify-center text-white font-black font-mono tracking-widest active:scale-95 active:brightness-125 transition touch-none ${
         isMelee
           ? 'bg-gradient-to-br from-orange-500 to-red-700 border-orange-300/90 shadow-[0_0_24px_rgba(249,115,22,0.5)]'
           : 'bg-gradient-to-br from-red-600 to-red-700 border-red-400/80 shadow-[0_0_24px_rgba(239,68,68,0.45)]'
@@ -599,6 +624,75 @@ export const HUD: React.FC<HUDProps> = ({
     >
       {isMelee ? 'ATTACK' : 'FIRE'}
     </button>
+  );
+
+  const fireWithStanceNode = (
+    <div className={`flex flex-col items-center ${compact ? 'gap-1' : 'gap-1.5 sm:gap-2'}`}>
+      {/* Jump, Slide, Crouch, Prone directly above Fire */}
+      <div className={`grid grid-cols-2 items-center justify-items-center ${compact ? 'gap-1' : 'gap-1.5'}`}>
+        <button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={onJump}
+          style={getBtnSizeStyle(buttonSizes.jump, compact ? 42 : 52, compact ? 27 : 34, compact ? 8.5 : 10)}
+          className={`${
+            compact ? 'rounded-lg' : 'rounded-xl'
+          } bg-neutral-950/75 backdrop-blur-md border border-white/15 hover:border-amber-400/50 text-white font-mono font-bold flex items-center justify-center active:scale-95 shadow-xl transition touch-manipulation leading-none`}
+          title="Jump / Mantle [Space]"
+        >
+          JUMP
+        </button>
+        <button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => onSlide?.()}
+          style={getBtnSizeStyle(buttonSizes.slide, compact ? 42 : 52, compact ? 27 : 34, compact ? 8.5 : 10)}
+          className={`${
+            compact ? 'rounded-lg' : 'rounded-xl'
+          } border font-mono font-bold flex items-center justify-center active:scale-95 shadow-xl transition touch-manipulation leading-none ${
+            playerState?.isSliding
+              ? 'bg-amber-500 text-black border-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.45)]'
+              : 'bg-neutral-950/75 backdrop-blur-md border-white/15 text-white hover:border-amber-400/50'
+          }`}
+          title="Tactical Slide [C while sprinting]"
+        >
+          SLIDE
+        </button>
+        <button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={onCrouch}
+          style={getBtnSizeStyle(buttonSizes.crouch, compact ? 42 : 52, compact ? 27 : 34, compact ? 8 : 9.5)}
+          className={`${
+            compact ? 'rounded-lg' : 'rounded-xl'
+          } border font-mono font-bold flex items-center justify-center active:scale-95 shadow-xl transition touch-manipulation leading-none ${
+            playerState?.isCrouching && !playerState?.isSliding
+              ? 'bg-amber-500 text-black border-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.4)]'
+              : 'bg-neutral-950/75 backdrop-blur-md border-white/15 text-white hover:border-neutral-500'
+          }`}
+          title="Crouch [C]"
+        >
+          CROUCH
+        </button>
+        <button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={onProne}
+          style={getBtnSizeStyle(buttonSizes.prone, compact ? 42 : 52, compact ? 27 : 34, compact ? 8.5 : 10)}
+          className={`${
+            compact ? 'rounded-lg' : 'rounded-xl'
+          } border font-mono font-bold flex items-center justify-center active:scale-95 shadow-xl transition touch-manipulation leading-none ${
+            playerState?.isProne
+              ? 'bg-amber-500 text-black border-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.4)]'
+              : 'bg-neutral-950/75 backdrop-blur-md border-white/15 text-white hover:border-neutral-500'
+          }`}
+          title="Prone [Z]"
+        >
+          PRONE
+        </button>
+      </div>
+      {fireButtonNode}
+    </div>
   );
 
   return (
@@ -1054,7 +1148,7 @@ export const HUD: React.FC<HUDProps> = ({
         );
       })()}
 
-      {/* LOWER LEFT: VIRTUAL JOYSTICK & STANCE BUTTONS */}
+      {/* LOWER LEFT: VIRTUAL JOYSTICK (OR LEFT-HAND FIRE + STANCE) */}
       <div
         className={`absolute ${
           compact ? 'bottom-2 left-2 gap-1.5' : 'bottom-3 left-3 sm:bottom-5 sm:left-5 gap-2.5 sm:gap-4'
@@ -1062,7 +1156,7 @@ export const HUD: React.FC<HUDProps> = ({
         style={getClusterStyle('joystick')}
         onTouchStart={(e) => e.stopPropagation()}
       >
-        {leftHandFire && fireButtonNode}
+        {leftHandFire && fireWithStanceNode}
         {/* Modern Virtual Joystick with Auto-Sprint (>85% upward) Indicator */}
         <div className="relative flex flex-col items-center">
           {(joystickSprinting || (playerState?.isSprinting && !effectiveAiming)) && (
@@ -1104,45 +1198,6 @@ export const HUD: React.FC<HUDProps> = ({
             </div>
           </div>
         </div>
-
-        {/* Clean Stance Control Stack (Jump, Crouch, Prone) */}
-        <div className={`flex flex-col ${compact ? 'gap-1' : 'gap-1.5 sm:gap-2'}`}>
-          <button
-            type="button"
-            onClick={onJump}
-            className={`${
-              compact ? 'w-10 h-7 rounded-lg text-[9px]' : 'w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl text-[10px] sm:text-[11px]'
-            } bg-neutral-950/70 backdrop-blur-md border border-white/15 hover:border-amber-400/50 text-white font-mono font-bold flex items-center justify-center active:scale-95 shadow-xl transition touch-manipulation`}
-          >
-            JUMP
-          </button>
-          <button
-            type="button"
-            onClick={onCrouch}
-            className={`${
-              compact ? 'w-10 h-7 rounded-lg text-[8px]' : 'w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl text-[9px] sm:text-[11px]'
-            } border font-mono font-bold flex items-center justify-center active:scale-95 shadow-xl transition touch-manipulation ${
-              playerState?.isCrouching
-                ? 'bg-amber-500 text-black border-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.4)]'
-                : 'bg-neutral-950/70 backdrop-blur-md border-white/15 text-white hover:border-neutral-500'
-            }`}
-          >
-            CROUCH
-          </button>
-          <button
-            type="button"
-            onClick={onProne}
-            className={`${
-              compact ? 'w-10 h-7 rounded-lg text-[9px]' : 'w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl text-[10px] sm:text-[11px]'
-            } border font-mono font-bold flex items-center justify-center active:scale-95 shadow-xl transition touch-manipulation ${
-              playerState?.isProne
-                ? 'bg-amber-500 text-black border-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.4)]'
-                : 'bg-neutral-950/70 backdrop-blur-md border-white/15 text-white hover:border-neutral-500'
-            }`}
-          >
-            PRONE
-          </button>
-        </div>
       </div>
 
       {/* LOWER CENTER: MINECRAFT-STYLE TYPED INVENTORY HOTBAR */}
@@ -1160,6 +1215,7 @@ export const HUD: React.FC<HUDProps> = ({
         offsetY={hudLayout.hotbar.offsetY}
         scale={hasCustomLayout ? hudLayout.hotbar.scale : 1}
         highContrast={highContrast}
+        leftHandFire={leftHandFire}
       />
 
       {/* LOWER RIGHT: COMBAT SUITE (FIRE, ADS, RELOAD, 2x2 TACTICALS) WITH SAFE SPACING */}
@@ -1353,8 +1409,8 @@ export const HUD: React.FC<HUDProps> = ({
           </button>
         )}
 
-        {/* Primary Fire / Melee Attack Trigger (Supports hold-to-fire on touch) */}
-        {!leftHandFire && fireButtonNode}
+        {/* Primary Fire / Melee Attack Trigger with Jump, Slide, Crouch & Prone above it */}
+        {!leftHandFire && fireWithStanceNode}
       </div>
 
       {/* RADIO CHAT OVERLAY WITH EXPLICIT EXIT, PER-SENDER MUTE & QUICK CHIPS */}

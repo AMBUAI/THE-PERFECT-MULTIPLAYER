@@ -28,6 +28,11 @@ import { MIXAMO_ANIMATION_REGISTRY } from '../src/game/AnimationManifest.ts';
 import { CharacterRenderer } from '../src/game/CharacterRenderer.ts';
 import { measureMatchViewportBox } from '../src/components/LandscapeFitContainer.tsx';
 import {
+  DEFAULT_HUD_BUTTON_SIZES,
+  loadHudButtonSizes,
+  saveHudButtonSizes,
+} from '../src/components/HudEditorModal.tsx';
+import {
   computeHorizontalMoveVector,
   getForwardVectorFromYaw,
   getRightVectorFromYaw,
@@ -1159,3 +1164,79 @@ test('GameRoomManager assigns unique chest weapons, varied human/bot hotbars, an
     await cleanup();
   }
 });
+
+test('HUD button sizes clamp cleanly in storage and server accepts tap-to-slide movement', async () => {
+  const prevStorage = (globalThis as any).localStorage;
+  const mem = new Map<string, string>();
+  (globalThis as any).localStorage = {
+    getItem: (k: string) => (mem.has(k) ? mem.get(k)! : null),
+    setItem: (k: string, v: string) => mem.set(k, String(v)),
+    removeItem: (k: string) => mem.delete(k),
+  };
+
+  try {
+    assert.deepEqual(loadHudButtonSizes(), DEFAULT_HUD_BUTTON_SIZES);
+    saveHudButtonSizes({ jump: 2.4, slide: 1.25, crouch: 0.3, prone: 1.1, fire: 1.35 });
+    const loaded = loadHudButtonSizes();
+    assert.equal(loaded.jump, 1.5);
+    assert.equal(loaded.slide, 1.25);
+    assert.equal(loaded.crouch, 0.7);
+    assert.equal(loaded.prone, 1.1);
+    assert.equal(loaded.fire, 1.35);
+  } finally {
+    if (prevStorage === undefined) {
+      delete (globalThis as any).localStorage;
+    } else {
+      (globalThis as any).localStorage = prevStorage;
+    }
+  }
+
+  // Verify GameRoomManager drives forward movement when isSliding=true even if forward=0 (on-screen Slide tap)
+  const { manager, cleanup } = await createTempEnv();
+  try {
+    const ws = createMockSocket();
+    const prof = makeProfile({ id: 'slide_op_1', publicCode: 'SLID0001', nickname: 'SlideOp' });
+    manager.handleMessage(ws as unknown as WebSocket, JSON.stringify({ type: 'join_lobby', profile: prof }));
+    const joined = ws.sent.find((m) => m.type === 'joined_room');
+    assert.ok(joined && joined.type === 'joined_room');
+    manager.handleMessage(ws as unknown as WebSocket, JSON.stringify({ type: 'start_match' }));
+
+    const room = (manager as unknown as { rooms: Map<string, any> }).rooms.get(joined.room.roomId);
+    const player = room.players.get('slide_op_1');
+    player.state.x = 0;
+    player.state.z = 0;
+    player.state.y = 0;
+    player.lastMoveAt = Date.now() - 50;
+
+    manager.handleMessage(
+      ws as unknown as WebSocket,
+      JSON.stringify({
+        type: 'player_input',
+        input: {
+          seq: 1,
+          forward: 0,
+          strafe: 0,
+          yaw: 0,
+          pitch: 0,
+          isSprinting: false,
+          isCrouching: true,
+          isProne: false,
+          isSliding: true,
+          isJumping: false,
+          isShooting: false,
+          isAiming: false,
+          isReloading: false,
+          weaponSlot: 0,
+          throwGrenade: false,
+          useMedkit: false,
+        },
+      })
+    );
+
+    assert.equal(player.state.isSliding, true);
+    assert.ok(player.state.z < -0.1, `Expected forward lunge along -Z when yaw=0, got z=${player.state.z}`);
+  } finally {
+    await cleanup();
+  }
+});
+

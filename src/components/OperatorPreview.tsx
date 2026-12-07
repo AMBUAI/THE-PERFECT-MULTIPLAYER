@@ -1,17 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { CamoPattern } from '../../shared/types.ts';
+import { CamoPattern, CosmeticCategory, CosmeticLoadout } from '../../shared/types.ts';
+import { COSMETIC_CATEGORIES } from '../../shared/cosmetics.ts';
 import { CharacterRenderer, OperatorCharacter } from '../game/CharacterRenderer.ts';
-import { WeaponRenderer } from '../game/WeaponRenderer.ts';
 import { ProceduralTextures } from '../game/ProceduralTextures.ts';
 import { loadSoldierModelTemplate, setSoldierTextureAnisotropy } from '../game/SoldierModelLoader.ts';
 import {
-  isM4a1ModelReady,
-  loadM4a1ModelTemplate,
-  setWeaponTextureAnisotropy,
-} from '../game/WeaponModelLoader.ts';
-import { WEAPON_CATALOG } from '../../shared/weapons.ts';
+  loadMilitaryBackpackTemplate,
+  loadSmallBackpackTemplate,
+  setCosmeticModelAnisotropy,
+  subscribeCosmeticModelReady,
+} from '../game/CosmeticModelLoader.ts';
 import {
   getWebGLCapabilities,
   isRendererContextHealthy,
@@ -20,10 +20,14 @@ import {
 
 interface OperatorPreviewProps {
   camo: CamoPattern;
+  cosmeticLoadout?: CosmeticLoadout | null;
+  focusCategory?: CosmeticCategory | 'full';
   className?: string;
 }
 
 type OperatorChar = OperatorCharacter;
+
+const PEDESTAL_TOP_Y = 0.145;
 
 function detectSoftwareGl(): boolean {
   const caps = getWebGLCapabilities();
@@ -47,7 +51,27 @@ function disposeObjectTree(root: THREE.Object3D) {
   });
 }
 
-export const OperatorPreview: React.FC<OperatorPreviewProps> = ({ camo, className }) => {
+function applyCharacterShadowFlags(root: THREE.Object3D, isSoftwareGl: boolean) {
+  root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) {
+      const mat = (obj as THREE.Mesh).material;
+      const matName = Array.isArray(mat) ? mat[0]?.name : mat?.name;
+      const isGlass =
+        (matName || '').toLowerCase().includes('sungluss') ||
+        (matName || '').toLowerCase().includes('glass') ||
+        (Array.isArray(mat) ? mat[0]?.transparent : mat?.transparent);
+      obj.castShadow = !isSoftwareGl && !isGlass;
+      obj.receiveShadow = !isGlass;
+    }
+  });
+}
+
+export const OperatorPreview: React.FC<OperatorPreviewProps> = ({
+  camo,
+  cosmeticLoadout,
+  focusCategory = 'full',
+  className,
+}) => {
   const mountRef = useRef<HTMLDivElement>(null);
   const [isLoadingModel, setIsLoadingModel] = useState(false);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -56,10 +80,44 @@ export const OperatorPreview: React.FC<OperatorPreviewProps> = ({ camo, classNam
   const charRef = useRef<OperatorChar | null>(null);
   const isSoftwareGlRef = useRef<boolean>(false);
   const contextLostRef = useRef<boolean>(false);
-  const yawRef = useRef<number>(0.35);
-  const targetYawRef = useRef<number>(0.35);
+  const yawRef = useRef<number>(0.32);
+  const targetYawRef = useRef<number>(0.32);
   const draggingRef = useRef<boolean>(false);
   const lastPointerXRef = useRef<number>(0);
+
+  const latestCamoRef = useRef<CamoPattern>(camo);
+  latestCamoRef.current = camo;
+
+  const latestCosmeticsRef = useRef<CosmeticLoadout | null | undefined>(cosmeticLoadout);
+  latestCosmeticsRef.current = cosmeticLoadout;
+
+  const focusCategoryRef = useRef<CosmeticCategory | 'full'>(focusCategory);
+  focusCategoryRef.current = focusCategory;
+
+  const targetFocusRef = useRef({ targetY: 1.02, camY: 1.38, dist: 3.35 });
+  const currentFocusRef = useRef({ targetY: 1.02, camY: 1.38, dist: 3.35 });
+
+  // Update camera framing preset when focus category changes
+  useEffect(() => {
+    if (!focusCategory || focusCategory === 'full') {
+      targetFocusRef.current = { targetY: 1.02, camY: 1.38, dist: 3.35 };
+      return;
+    }
+    const meta = COSMETIC_CATEGORIES.find((c) => c.id === focusCategory);
+    if (!meta) return;
+    const targetY = meta.cameraY + PEDESTAL_TOP_Y * 0.85;
+    const dist = Math.max(1.38, meta.cameraDist * 1.48);
+    const camY = targetY + (focusCategory === 'boots' ? 0.24 : 0.12);
+    targetFocusRef.current = { targetY, camY, dist };
+
+    // Smoothly turn operator toward the natural inspection angle for this slot (e.g. rear for Backpacks)
+    const twoPi = Math.PI * 2;
+    const curNorm = ((targetYawRef.current % twoPi) + twoPi) % twoPi;
+    let delta = meta.defaultAngle - curNorm;
+    if (delta > Math.PI) delta -= twoPi;
+    if (delta < -Math.PI) delta += twoPi;
+    targetYawRef.current += delta;
+  }, [focusCategory]);
 
   // Initialize studio renderer, three-point lighting, floor grid & pedestal once
   useEffect(() => {
@@ -93,7 +151,7 @@ export const OperatorPreview: React.FC<OperatorPreviewProps> = ({ camo, classNam
     renderer.setSize(width, height);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.96;
+    renderer.toneMappingExposure = 0.98;
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     rendererRef.current = renderer;
@@ -102,32 +160,32 @@ export const OperatorPreview: React.FC<OperatorPreviewProps> = ({ camo, classNam
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
     ProceduralTextures.applyAnisotropy(maxAniso);
     setSoldierTextureAnisotropy(maxAniso);
-    setWeaponTextureAnisotropy(maxAniso);
+    setCosmeticModelAnisotropy(maxAniso);
+    void loadMilitaryBackpackTemplate();
+    void loadSmallBackpackTemplate();
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x0c0e12, 0.065);
+    scene.fog = new THREE.FogExp2(0x0c0e12, 0.06);
     sceneRef.current = scene;
 
     const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 30);
-    camera.position.set(0, 1.38, 3.35);
-    camera.lookAt(0, 1.02, 0);
+    camera.position.set(0, currentFocusRef.current.camY, currentFocusRef.current.dist);
+    camera.lookAt(0, currentFocusRef.current.targetY, 0);
     cameraRef.current = camera;
 
-    // Studio IBL environment reflection
     let envRT: THREE.WebGLRenderTarget | null = null;
     if (isRendererContextHealthy(renderer)) {
       const pmrem = new THREE.PMREMGenerator(renderer);
       const roomEnv = new RoomEnvironment();
       envRT = pmrem.fromScene(roomEnv, 0.04);
       scene.environment = envRT.texture;
-      scene.environmentIntensity = 0.65;
+      scene.environmentIntensity = 0.68;
       roomEnv.dispose();
       pmrem.dispose();
     }
 
-    // Balanced three-point tactical studio lighting rig (keeps dark & arctic outfits sharp without clipping)
-    const hemi = new THREE.HemisphereLight(0xdce8f8, 0x16191d, 0.55);
+    const hemi = new THREE.HemisphereLight(0xdce8f8, 0x16191d, 0.58);
     scene.add(hemi);
 
     const keyLight = new THREE.DirectionalLight(0xffe6c7, 1.45);
@@ -150,11 +208,10 @@ export const OperatorPreview: React.FC<OperatorPreviewProps> = ({ camo, classNam
     rimLight.position.set(-2.6, 2.4, -2.8);
     scene.add(rimLight);
 
-    const fillLight = new THREE.DirectionalLight(0x9bc4f0, 0.45);
+    const fillLight = new THREE.DirectionalLight(0x9bc4f0, 0.5);
     fillLight.position.set(-2.4, 1.5, 2.2);
     scene.add(fillLight);
 
-    // Stage group (floor grid + multi-part turntable pedestal + soft contact shadow)
     const stageGroup = new THREE.Group();
 
     const gridTex = ProceduralTextures.getTacticalGridTexture();
@@ -222,7 +279,6 @@ export const OperatorPreview: React.FC<OperatorPreviewProps> = ({ camo, classNam
 
     scene.add(stageGroup);
 
-    // ResizeObserver for crisp responsive fitting inside landscape mobile/desktop containers
     const handleResize = () => {
       if (!container || disposed || contextLostRef.current || !isRendererContextHealthy(renderer)) return;
       const w = container.clientWidth;
@@ -235,7 +291,6 @@ export const OperatorPreview: React.FC<OperatorPreviewProps> = ({ camo, classNam
     const resizeObserver = new ResizeObserver(handleResize);
     resizeObserver.observe(container);
 
-    // Pointer drag inspection
     const onPointerDown = (e: PointerEvent) => {
       draggingRef.current = true;
       lastPointerXRef.current = e.clientX;
@@ -281,9 +336,10 @@ export const OperatorPreview: React.FC<OperatorPreviewProps> = ({ camo, classNam
 
     const afterDraw = (cb: () => void) => {
       const gl = renderer.getContext() as WebGL2RenderingContext;
-      const sync = !contextLostRef.current && gl && !gl.isContextLost() && gl.fenceSync
-        ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
-        : null;
+      const sync =
+        !contextLostRef.current && gl && !gl.isContextLost() && gl.fenceSync
+          ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+          : null;
       if (!sync) {
         frameId = window.setTimeout(cb, 80);
         return;
@@ -291,7 +347,9 @@ export const OperatorPreview: React.FC<OperatorPreviewProps> = ({ camo, classNam
       gl.flush();
       const poll = () => {
         if (disposed || contextLostRef.current || gl.isContextLost()) {
-          try { gl.deleteSync(sync); } catch {}
+          try {
+            gl.deleteSync(sync);
+          } catch {}
           return;
         }
         const state = gl.getSyncParameter(sync, gl.SYNC_STATUS);
@@ -310,10 +368,18 @@ export const OperatorPreview: React.FC<OperatorPreviewProps> = ({ camo, classNam
       const dt = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.elapsedTime;
 
-      if (!draggingRef.current) {
-        targetYawRef.current += dt * 0.42;
+      if (!draggingRef.current && focusCategoryRef.current === 'full') {
+        targetYawRef.current += dt * 0.36;
       }
       yawRef.current = THREE.MathUtils.damp(yawRef.current, targetYawRef.current, 10, dt);
+
+      const cur = currentFocusRef.current;
+      const tgt = targetFocusRef.current;
+      cur.targetY = THREE.MathUtils.damp(cur.targetY, tgt.targetY, 7, dt);
+      cur.camY = THREE.MathUtils.damp(cur.camY, tgt.camY, 7, dt);
+      cur.dist = THREE.MathUtils.damp(cur.dist, tgt.dist, 7, dt);
+      camera.position.set(0, cur.camY, cur.dist);
+      camera.lookAt(0, cur.targetY, 0);
 
       const char = charRef.current;
       if (char) {
@@ -373,29 +439,12 @@ export const OperatorPreview: React.FC<OperatorPreviewProps> = ({ camo, classNam
     };
   }, []);
 
-  // Swap operator camo smoothly and upgrade to custom GLB asset once downloaded
+  // Build unarmed operator character when base camo changes or GLB finishes loading
   useEffect(() => {
     const scene = sceneRef.current;
-    const renderer = rendererRef.current;
-    const camera = cameraRef.current;
     if (!scene) return;
 
     let cancelled = false;
-
-    const mountWeaponInHand = (char: OperatorChar) => {
-      while (char.weaponMount.children.length > 0) {
-        const old = char.weaponMount.children[0];
-        char.weaponMount.remove(old);
-        disposeObjectTree(old);
-      }
-      const wep = WeaponRenderer.createWeaponMesh(WEAPON_CATALOG['m4a1'], false);
-      wep.traverse((obj) => {
-        if ((obj as THREE.Mesh).isMesh) {
-          obj.castShadow = !isSoftwareGlRef.current;
-        }
-      });
-      char.weaponMount.add(wep);
-    };
 
     const mountOperatorCharacter = (activeCamo: CamoPattern) => {
       if (cancelled || !sceneRef.current || !isRendererContextHealthy(rendererRef.current)) return null;
@@ -406,23 +455,10 @@ export const OperatorPreview: React.FC<OperatorPreviewProps> = ({ camo, classNam
         charRef.current = null;
       }
 
-      const char = CharacterRenderer.createCharacter(activeCamo);
-      char.root.position.y = 0.145;
+      const char = CharacterRenderer.createCharacter(activeCamo, latestCosmeticsRef.current);
+      char.root.position.y = PEDESTAL_TOP_Y;
       char.root.rotation.y = yawRef.current;
-      char.root.traverse((obj) => {
-        if ((obj as THREE.Mesh).isMesh) {
-          const mat = (obj as THREE.Mesh).material;
-          const matName = Array.isArray(mat) ? mat[0]?.name : mat?.name;
-          const isGlass =
-            (matName || '').toLowerCase().includes('sungluss') ||
-            (matName || '').toLowerCase().includes('glass') ||
-            (Array.isArray(mat) ? mat[0]?.transparent : mat?.transparent);
-          obj.castShadow = !isSoftwareGlRef.current && !isGlass;
-          obj.receiveShadow = !isGlass;
-        }
-      });
-
-      mountWeaponInHand(char);
+      applyCharacterShadowFlags(char.root, isSoftwareGlRef.current);
 
       sceneRef.current.add(char.root);
       charRef.current = char;
@@ -443,25 +479,28 @@ export const OperatorPreview: React.FC<OperatorPreviewProps> = ({ camo, classNam
       setIsLoadingModel(false);
     }
 
-    if (!isM4a1ModelReady()) {
-      loadM4a1ModelTemplate().then((tpl) => {
-        if (
-          cancelled ||
-          !tpl ||
-          !sceneRef.current ||
-          !charRef.current ||
-          !isRendererContextHealthy(rendererRef.current)
-        ) {
-          return;
-        }
-        mountWeaponInHand(charRef.current);
-      });
-    }
-
     return () => {
       cancelled = true;
     };
   }, [camo]);
+
+  // Apply modular cosmetic changes in-place without recreating the 3D soldier or Three.js scene
+  useEffect(() => {
+    const char = charRef.current;
+    if (!char) return;
+    CharacterRenderer.applyCosmetics(char, camo, cosmeticLoadout);
+    applyCharacterShadowFlags(char.root, isSoftwareGlRef.current);
+  }, [camo, cosmeticLoadout]);
+
+  // Refresh equipped cosmetics once external cosmetic GLBs (e.g. military backpack) finish downloading
+  useEffect(() => {
+    return subscribeCosmeticModelReady(() => {
+      const char = charRef.current;
+      if (!char) return;
+      CharacterRenderer.applyCosmetics(char, latestCamoRef.current, latestCosmeticsRef.current);
+      applyCharacterShadowFlags(char.root, isSoftwareGlRef.current);
+    });
+  }, []);
 
   return (
     <div
@@ -473,15 +512,13 @@ export const OperatorPreview: React.FC<OperatorPreviewProps> = ({ camo, classNam
         ref={mountRef}
         className="w-full h-full cursor-grab active:cursor-grabbing touch-none select-none"
       />
-      <div className="pointer-events-none absolute top-2 left-3 text-[10px] font-mono text-amber-400 uppercase tracking-widest bg-black/60 px-2 py-0.5 rounded border border-neutral-800">
-        LIVE 3D OPERATOR INSPECT
-      </div>
       {isLoadingModel && (
-        <div className="pointer-events-none absolute bottom-2 right-3 text-[10px] font-mono text-neutral-300 uppercase tracking-wider bg-black/70 px-2 py-0.5 rounded border border-white/10">
+        <div className="pointer-events-none absolute bottom-2.5 right-3 text-[10px] font-mono text-neutral-300 uppercase tracking-wider bg-black/80 px-2 py-0.5 rounded border border-white/10">
           LOADING 3D SOLDIER...
         </div>
       )}
     </div>
   );
 };
+
 

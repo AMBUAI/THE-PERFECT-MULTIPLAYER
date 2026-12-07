@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CamoPattern } from '../../shared/types.ts';
+import type { CosmeticMaterialFinish, CosmeticPatternStyle } from '../../shared/cosmetics.ts';
 
 /**
  * Procedural PBR Texture Generator
@@ -1630,6 +1631,195 @@ export class ProceduralTextures {
           ctx.quadraticCurveTo(baseX + lean * 0.35 + baseHalfW * 0.3, (size + tipY) * 0.5, baseX + baseHalfW, size);
           ctx.closePath();
           ctx.fill();
+        }
+      },
+      128,
+      true
+    );
+  }
+
+  // 26. Modular Cosmetic Pattern & Fabric Surface Albedo Textures
+  public static getCosmeticPatternTexture(
+    pattern: CosmeticPatternStyle,
+    primaryHex: string,
+    secondaryHex: string,
+    accentHex: string,
+    finish: CosmeticMaterialFinish = 'matte_cloth'
+  ): THREE.CanvasTexture {
+    const key = `cosmetic_${pattern}_${finish}_${primaryHex}_${secondaryHex}_${accentHex}`;
+    return this.makeTexture(
+      key,
+      (ctx, size) => {
+        ctx.fillStyle = primaryHex;
+        ctx.fillRect(0, 0, size, size);
+
+        if (pattern === 'plaid') {
+          ctx.fillStyle = secondaryHex;
+          ctx.globalAlpha = 0.65;
+          for (let i = 0; i < size; i += 32) {
+            ctx.fillRect(i, 0, 14, size);
+            ctx.fillRect(0, i, size, 14);
+          }
+          ctx.globalAlpha = 0.78;
+          ctx.fillStyle = accentHex;
+          for (let i = 16; i < size; i += 32) {
+            ctx.fillRect(i, 0, 4, size);
+            ctx.fillRect(0, i, size, 4);
+          }
+          ctx.globalAlpha = 1;
+        } else if (pattern === 'stripes') {
+          ctx.fillStyle = secondaryHex;
+          for (let y = 0; y < size; y += 24) {
+            ctx.fillRect(0, y, size, 11);
+          }
+          ctx.fillStyle = accentHex;
+          for (let y = 11; y < size; y += 48) {
+            ctx.fillRect(0, y, size, 3);
+          }
+        } else if (pattern === 'pinstripe') {
+          ctx.fillStyle = secondaryHex;
+          for (let x = 4; x < size; x += 14) {
+            ctx.fillRect(x, 0, 2, size);
+          }
+        } else if (pattern === 'racing') {
+          ctx.fillStyle = secondaryHex;
+          ctx.fillRect(size * 0.36, 0, size * 0.12, size);
+          ctx.fillRect(size * 0.52, 0, size * 0.12, size);
+          ctx.fillStyle = accentHex;
+          ctx.fillRect(size * 0.48, 0, size * 0.04, size);
+        } else if (pattern === 'hazard') {
+          ctx.fillStyle = secondaryHex;
+          const stripeW = 20;
+          for (let x = -size; x < size * 2; x += stripeW * 2) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x + stripeW, 0);
+            ctx.lineTo(x + stripeW - size, size);
+            ctx.lineTo(x - size, size);
+            ctx.closePath();
+            ctx.fill();
+          }
+        } else if (pattern === 'polka') {
+          for (let i = 0; i < 28; i++) {
+            const x = this.hash(i * 13 + 1) * size;
+            const y = this.hash(i * 29 + 3) * size;
+            const r = 4 + (i % 5);
+            ctx.fillStyle = i % 2 === 0 ? secondaryHex : accentHex;
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (pattern === 'floral') {
+          for (let f = 0; f < 14; f++) {
+            const cx = this.hash(f * 17 + 2) * size;
+            const cy = this.hash(f * 31 + 5) * size;
+            const pr = 5 + (f % 4);
+            ctx.fillStyle = f % 2 === 0 ? secondaryHex : accentHex;
+            for (let p = 0; p < 5; p++) {
+              const a = (p / 5) * Math.PI * 2;
+              ctx.beginPath();
+              ctx.arc(cx + Math.cos(a) * pr, cy + Math.sin(a) * pr, pr * 0.55, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.fillStyle = accentHex;
+            ctx.beginPath();
+            ctx.arc(cx, cy, pr * 0.42, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (pattern === 'animal') {
+          for (let i = 0; i < 26; i++) {
+            const cx = this.hash(i * 19) * size;
+            const cy = this.hash(i * 37) * size;
+            ctx.fillStyle = secondaryHex;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, 8 + (i % 6), 5 + (i % 4), this.hash(i) * Math.PI, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = accentHex;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (
+          pattern === 'woodland' ||
+          pattern === 'desert' ||
+          pattern === 'arctic' ||
+          pattern === 'urban' ||
+          pattern === 'black_ops' ||
+          pattern === 'camo_digital'
+        ) {
+          const isPix = pattern === 'camo_digital' || pattern === 'urban';
+          const count = isPix ? 64 : 26;
+          for (let i = 0; i < count; i++) {
+            const x = this.hash(i * 11 + 7) * size;
+            const y = this.hash(i * 23 + 9) * size;
+            ctx.fillStyle = i % 3 === 0 ? accentHex : secondaryHex;
+            if (isPix) {
+              const px = 8;
+              ctx.fillRect(Math.floor(x / px) * px, Math.floor(y / px) * px, (1 + (i % 3)) * px, px);
+            } else {
+              ctx.beginPath();
+              ctx.ellipse(x, y, 10 + (i % 14), 7 + (i % 10), this.hash(i) * Math.PI, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+
+        // Surface weave / knit / denim / sequin texture micro-detail
+        if (finish === 'knit') {
+          ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+          ctx.lineWidth = 1.2;
+          for (let y = 0; y < size; y += 8) {
+            for (let x = 0; x < size; x += 8) {
+              ctx.beginPath();
+              ctx.moveTo(x, y);
+              ctx.lineTo(x + 4, y + 5);
+              ctx.lineTo(x + 8, y);
+              ctx.stroke();
+            }
+          }
+        } else if (finish === 'denim') {
+          ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+          ctx.lineWidth = 1;
+          for (let i = -size; i < size * 2; i += 6) {
+            ctx.beginPath();
+            ctx.moveTo(i, 0);
+            ctx.lineTo(i + size, size);
+            ctx.stroke();
+          }
+        } else if (finish === 'sequin') {
+          for (let y = 4; y < size; y += 10) {
+            for (let x = ((y / 10) % 2) * 5; x < size; x += 10) {
+              ctx.fillStyle = (x + y) % 20 === 0 ? accentHex : 'rgba(255,255,255,0.32)';
+              ctx.beginPath();
+              ctx.arc(x, y, 3, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        } else if (finish === 'ghillie') {
+          ctx.strokeStyle = accentHex;
+          ctx.lineWidth = 2;
+          for (let i = 0; i < 42; i++) {
+            const x = this.hash(i * 19) * size;
+            const y = this.hash(i * 29) * size;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + (this.hash(i) - 0.5) * 14, y + 12);
+            ctx.stroke();
+          }
+        } else {
+          // Subtle ripstop / matte fabric micro-weave
+          ctx.strokeStyle = 'rgba(0,0,0,0.09)';
+          ctx.lineWidth = 1;
+          for (let i = 0; i < size; i += 8) {
+            ctx.beginPath();
+            ctx.moveTo(i, 0);
+            ctx.lineTo(i, size);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(0, i);
+            ctx.lineTo(size, i);
+            ctx.stroke();
+          }
         }
       },
       128,

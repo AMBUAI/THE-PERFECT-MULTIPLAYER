@@ -1,12 +1,37 @@
 import * as THREE from 'three';
-import { CamoPattern } from '../../shared/types.ts';
+import { CamoPattern, CosmeticLoadout } from '../../shared/types.ts';
+import {
+  COSMETIC_CATALOG,
+  CosmeticItemDef,
+  sanitizeCosmeticLoadout,
+  serializeCosmeticLoadout,
+} from '../../shared/cosmetics.ts';
 import { ProceduralTextures } from './ProceduralTextures.ts';
 import {
   instantiateGltfSoldier,
   getJumpAnimationData,
   BoneAxisBinding,
   SoldierRigBindings,
+  SoldierMeshGroups,
+  SoldierCosmeticMounts,
 } from './SoldierModelLoader.ts';
+import {
+  buildBackpackCosmeticGroup,
+  buildBootCosmeticPair,
+  buildGloveCosmeticPair,
+  buildGogglesCosmeticGroup,
+  buildHeadwearCosmeticGroup,
+  buildLowerCosmeticGroups,
+  buildMaskCosmeticGroup,
+  buildUpperCosmeticGroup,
+  disposeCosmeticObject,
+} from './CosmeticMeshFactory.ts';
+import {
+  isMilitaryBackpackArchetype,
+  isMilitaryBackpackModelReady,
+  isSmallBackpackItem,
+  isSmallBackpackModelReady,
+} from './CosmeticModelLoader.ts';
 import type { SoldierAnimState } from './AnimationManifest.ts';
 
 export interface OperatorCharacter {
@@ -34,6 +59,10 @@ export interface OperatorCharacter {
   rig?: SoldierRigBindings;
   lastAnimTime?: number;
   lodAccumulator?: number;
+  meshGroups?: SoldierMeshGroups;
+  cosmeticMounts?: SoldierCosmeticMounts;
+  cosmeticAttachments?: THREE.Object3D[];
+  appliedCosmeticHash?: string;
 }
 
 const _qDelta = new THREE.Quaternion();
@@ -65,7 +94,10 @@ function applyBoneAdditive(
  * skeletal AnimationMixer + additive procedural locomotion), with procedural fallback while loading.
  */
 export class CharacterRenderer {
-  public static createCharacter(camo: CamoPattern = 'woodland'): OperatorCharacter {
+  public static createCharacter(
+    camo: CamoPattern = 'woodland',
+    cosmeticLoadout?: CosmeticLoadout | null
+  ): OperatorCharacter {
     const root = new THREE.Group();
     root.name = 'operator_root';
 
@@ -73,7 +105,7 @@ export class CharacterRenderer {
     if (gltfSoldier) {
       const dummyTorso = new THREE.Mesh();
       const dummyGroup = new THREE.Group();
-      return {
+      const char: OperatorCharacter = {
         root,
         head: dummyGroup,
         torso: dummyTorso,
@@ -98,7 +130,12 @@ export class CharacterRenderer {
         rig: gltfSoldier.rig,
         lastAnimTime: 0,
         lodAccumulator: 0,
+        meshGroups: gltfSoldier.meshGroups,
+        cosmeticMounts: gltfSoldier.cosmeticMounts,
+        cosmeticAttachments: [],
       };
+      CharacterRenderer.applyCosmetics(char, camo, cosmeticLoadout);
+      return char;
     }
 
     const camoTex = ProceduralTextures.getCamoTexture(camo);
@@ -540,7 +577,7 @@ export class CharacterRenderer {
     const rightLeg = buildLeg(false);
     torso.add(rightLeg);
 
-    return {
+    const fallbackChar: OperatorCharacter = {
       root,
       head,
       torso,
@@ -551,7 +588,341 @@ export class CharacterRenderer {
       weaponMount,
       materials,
       isGltf: false,
+      cosmeticAttachments: [],
     };
+    CharacterRenderer.applyCosmetics(fallbackChar, camo, cosmeticLoadout);
+    return fallbackChar;
+  }
+
+  private static setMeshesVisible(meshes: THREE.Mesh[], visible: boolean) {
+    for (const m of meshes) {
+      m.visible = visible;
+    }
+  }
+
+  private static applyCosmeticStyleToMeshes(
+    meshes: THREE.Mesh[],
+    item: CosmeticItemDef | undefined,
+    overrideColorHex?: string
+  ) {
+    for (const mesh of meshes) {
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of mats) {
+        const std = m as THREE.MeshStandardMaterial;
+        if (!std || !std.isMeshStandardMaterial) continue;
+
+        if (!item && !overrideColorHex) {
+          if (std.userData.__origMap !== undefined) {
+            std.map = std.userData.__origMap;
+          }
+          if (std.userData.__baseCamoColor) {
+            std.color.copy(std.userData.__baseCamoColor);
+          }
+          if (typeof std.userData.__baseCamoRoughness === 'number') {
+            std.roughness = std.userData.__baseCamoRoughness;
+          }
+          if (typeof std.userData.__baseCamoMetalness === 'number') {
+            std.metalness = std.userData.__baseCamoMetalness;
+          }
+          if (typeof std.userData.__baseCamoEnvMapIntensity === 'number') {
+            std.envMapIntensity = std.userData.__baseCamoEnvMapIntensity;
+          }
+          std.needsUpdate = true;
+          continue;
+        }
+
+        if (overrideColorHex) {
+          std.map = null;
+          std.color.set(overrideColorHex);
+          std.roughness = 0.78;
+          std.metalness = 0.04;
+          std.envMapIntensity = 0.35;
+          std.needsUpdate = true;
+          continue;
+        }
+
+        if (!item) continue;
+
+        const usePattern =
+          item.pattern !== 'solid' ||
+          item.materialFinish === 'knit' ||
+          item.materialFinish === 'denim' ||
+          item.materialFinish === 'sequin' ||
+          item.materialFinish === 'ghillie';
+
+        if (usePattern) {
+          const tex = ProceduralTextures.getCosmeticPatternTexture(
+            item.pattern,
+            item.colors.primary,
+            item.colors.secondary,
+            item.colors.accent,
+            item.materialFinish
+          );
+          tex.repeat.set(3, 3);
+          std.map = tex;
+          std.color.setHex(0xffffff);
+        } else {
+          // Preserve subtle fabric normal/bump while applying clean primary hue
+          std.map = null;
+          std.color.set(item.colors.primary);
+        }
+
+        switch (item.materialFinish) {
+          case 'brushed_metal':
+            std.roughness = 0.32;
+            std.metalness = 0.78;
+            std.envMapIntensity = 0.9;
+            break;
+          case 'gloss_plastic':
+            std.roughness = 0.24;
+            std.metalness = 0.14;
+            std.envMapIntensity = 0.75;
+            break;
+          case 'sequin':
+            std.roughness = 0.28;
+            std.metalness = 0.65;
+            std.envMapIntensity = 0.95;
+            break;
+          case 'leather':
+            std.roughness = 0.58;
+            std.metalness = 0.08;
+            std.envMapIntensity = 0.48;
+            break;
+          default:
+            std.roughness = 0.84;
+            std.metalness = 0.05;
+            std.envMapIntensity = 0.42;
+            break;
+        }
+        std.needsUpdate = true;
+      }
+    }
+  }
+
+  public static applyCosmetics(
+    char: OperatorCharacter,
+    camo: CamoPattern,
+    cosmeticLoadout?: CosmeticLoadout | null
+  ) {
+    const clean = sanitizeCosmeticLoadout(cosmeticLoadout ?? null, !cosmeticLoadout);
+    const activePack = clean.backpack ? COSMETIC_CATALOG[clean.backpack] : undefined;
+    const usesMilPack = activePack ? isMilitaryBackpackArchetype(activePack.archetype) : false;
+    const usesSmallPack = activePack ? isSmallBackpackItem(activePack) : false;
+    const packReadySuffix = usesMilPack
+      ? `|bp:${isMilitaryBackpackModelReady() ? 1 : 0}`
+      : usesSmallPack
+        ? `|sbp:${isSmallBackpackModelReady() ? 1 : 0}`
+        : '';
+    const nextHash = `${camo}|${serializeCosmeticLoadout(clean)}${packReadySuffix}`;
+    if (char.appliedCosmeticHash === nextHash) return;
+    char.appliedCosmeticHash = nextHash;
+
+    // Remove & dispose previous cosmetic 3D attachments
+    if (char.cosmeticAttachments && char.cosmeticAttachments.length > 0) {
+      for (const att of char.cosmeticAttachments) {
+        if (att.parent) att.parent.remove(att);
+        disposeCosmeticObject(att);
+      }
+      char.cosmeticAttachments.length = 0;
+    } else {
+      char.cosmeticAttachments = [];
+    }
+
+    const getItem = (cat: keyof CosmeticLoadout): CosmeticItemDef | undefined => {
+      const id = clean[cat];
+      return id ? COSMETIC_CATALOG[id] : undefined;
+    };
+
+    const upperItem = getItem('upper');
+    const lowerItem = getItem('lower');
+    const backpackItem = getItem('backpack');
+    const glovesItem = getItem('gloves');
+    const bootsItem = getItem('boots');
+    const headwearItem = getItem('headwear');
+    const gogglesItem = getItem('goggles');
+    const maskItem = getItem('mask');
+
+    const trackMount = (parent: THREE.Object3D, child: THREE.Object3D) => {
+      parent.add(child);
+      char.cosmeticAttachments!.push(child);
+    };
+
+    if (char.isGltf && char.meshGroups && char.cosmeticMounts) {
+      const { meshGroups, cosmeticMounts } = char;
+
+      // 1. UPPER SECTION (null = Base Camo default uniform + plate + pouches)
+      CharacterRenderer.setMeshesVisible(meshGroups.kitel, true);
+      if (upperItem) {
+        CharacterRenderer.applyCosmeticStyleToMeshes(meshGroups.kitel, upperItem);
+        const showPlate = !upperItem.hideDefaultPlate;
+        const showFrontPouches = !upperItem.hideDefaultPouches && !upperItem.hideDefaultPlate;
+        CharacterRenderer.setMeshesVisible(meshGroups.plate, showPlate);
+        CharacterRenderer.setMeshesVisible(meshGroups.frontPouches, showFrontPouches);
+        if (showPlate) {
+          CharacterRenderer.applyCosmeticStyleToMeshes(meshGroups.plate, undefined, upperItem.colors.secondary);
+        }
+        if (showFrontPouches) {
+          CharacterRenderer.applyCosmeticStyleToMeshes(meshGroups.frontPouches, undefined, upperItem.colors.primary);
+        }
+        const upperGroup = buildUpperCosmeticGroup(upperItem);
+        trackMount(cosmeticMounts.spineUpper, upperGroup);
+      } else {
+        CharacterRenderer.applyCosmeticStyleToMeshes(meshGroups.kitel, undefined);
+        CharacterRenderer.setMeshesVisible(meshGroups.plate, true);
+        CharacterRenderer.applyCosmeticStyleToMeshes(meshGroups.plate, undefined);
+        CharacterRenderer.setMeshesVisible(meshGroups.frontPouches, true);
+        CharacterRenderer.applyCosmeticStyleToMeshes(meshGroups.frontPouches, undefined);
+      }
+
+      // 2. LOWER SECTION (null = Base Camo pants + leg pouch)
+      CharacterRenderer.setMeshesVisible(meshGroups.pants, true);
+      if (lowerItem) {
+        CharacterRenderer.applyCosmeticStyleToMeshes(meshGroups.pants, lowerItem);
+        CharacterRenderer.setMeshesVisible(meshGroups.legPouch, !lowerItem.hideDefaultPouches);
+        const lowerExtra = buildLowerCosmeticGroups(lowerItem);
+        if (lowerExtra.hips) trackMount(cosmeticMounts.hips, lowerExtra.hips);
+        if (lowerExtra.leftCalf) trackMount(cosmeticMounts.leftCalf, lowerExtra.leftCalf);
+        if (lowerExtra.rightCalf) trackMount(cosmeticMounts.rightCalf, lowerExtra.rightCalf);
+      } else {
+        CharacterRenderer.applyCosmeticStyleToMeshes(meshGroups.pants, undefined);
+        CharacterRenderer.setMeshesVisible(meshGroups.legPouch, true);
+        CharacterRenderer.applyCosmeticStyleToMeshes(meshGroups.legPouch, undefined);
+      }
+
+      // 3. BACKPACK
+      if (backpackItem) {
+        CharacterRenderer.setMeshesVisible(meshGroups.backPouches, false);
+        const packGroup = buildBackpackCosmeticGroup(backpackItem);
+        trackMount(cosmeticMounts.backpack, packGroup);
+      } else {
+        const showBackPouches = !upperItem || (!upperItem.hideDefaultPouches && !upperItem.hideDefaultPlate);
+        CharacterRenderer.setMeshesVisible(meshGroups.backPouches, showBackPouches);
+        if (showBackPouches) {
+          CharacterRenderer.applyCosmeticStyleToMeshes(meshGroups.backPouches, undefined);
+        }
+      }
+
+      // 4. GLOVES (null = Base Camo tactical gloves)
+      CharacterRenderer.setMeshesVisible(meshGroups.gloves, true);
+      if (glovesItem) {
+        const gloveColor = glovesItem.archetype === 'fingerless_gloves' ? glovesItem.colors.accent : undefined;
+        CharacterRenderer.applyCosmeticStyleToMeshes(meshGroups.gloves, glovesItem, gloveColor);
+        const glovePair = buildGloveCosmeticPair(glovesItem);
+        trackMount(cosmeticMounts.leftHand, glovePair.left);
+        trackMount(cosmeticMounts.rightHand, glovePair.right);
+      } else {
+        CharacterRenderer.applyCosmeticStyleToMeshes(meshGroups.gloves, undefined);
+      }
+
+      // 5. BOOTS & FOOTWEAR (null = Base Camo combat boots)
+      CharacterRenderer.setMeshesVisible(meshGroups.boots, true);
+      if (bootsItem) {
+        const isOpenToe = bootsItem.archetype === 'sandals' || bootsItem.archetype === 'flip_flops';
+        CharacterRenderer.applyCosmeticStyleToMeshes(
+          meshGroups.boots,
+          isOpenToe ? undefined : bootsItem,
+          isOpenToe ? '#c99774' : undefined
+        );
+        const bootPair = buildBootCosmeticPair(bootsItem);
+        trackMount(cosmeticMounts.leftFoot, bootPair.left);
+        trackMount(cosmeticMounts.rightFoot, bootPair.right);
+      } else {
+        CharacterRenderer.applyCosmeticStyleToMeshes(meshGroups.boots, undefined);
+      }
+
+      // 6. CAPS & HATS (null = Base Camo combat helmet)
+      const tacticalHelmetArchetypes = new Set([
+        'mich_helmet',
+        'fast_helmet',
+        'pasgt_helmet',
+        'high_cut_helmet',
+        'rail_helmet',
+        'swat_helmet',
+      ]);
+      if (!headwearItem) {
+        CharacterRenderer.setMeshesVisible(meshGroups.helmet, true);
+        CharacterRenderer.setMeshesVisible(meshGroups.helmetStrap, true);
+        CharacterRenderer.applyCosmeticStyleToMeshes(meshGroups.helmet, undefined);
+      } else if (tacticalHelmetArchetypes.has(headwearItem.archetype)) {
+        CharacterRenderer.setMeshesVisible(meshGroups.helmet, true);
+        CharacterRenderer.setMeshesVisible(meshGroups.helmetStrap, true);
+        CharacterRenderer.applyCosmeticStyleToMeshes(meshGroups.helmet, headwearItem);
+        const helmetExtras = buildHeadwearCosmeticGroup(headwearItem);
+        if (helmetExtras.children.length > 0) {
+          trackMount(cosmeticMounts.head, helmetExtras);
+        }
+      } else {
+        CharacterRenderer.setMeshesVisible(meshGroups.helmet, false);
+        CharacterRenderer.setMeshesVisible(meshGroups.helmetStrap, false);
+        const hatGroup = buildHeadwearCosmeticGroup(headwearItem);
+        trackMount(cosmeticMounts.head, hatGroup);
+      }
+
+      // 7. GOGGLES & EYEWEAR (null = Base Camo tactical sunglasses)
+      if (!gogglesItem || gogglesItem.id === 'goggles_black_tactical_sunglasses') {
+        CharacterRenderer.setMeshesVisible(meshGroups.sunglasses, true);
+      } else {
+        CharacterRenderer.setMeshesVisible(meshGroups.sunglasses, false);
+        const eyewearGroup = buildGogglesCosmeticGroup(gogglesItem);
+        trackMount(cosmeticMounts.eyes, eyewearGroup);
+      }
+
+      // 8. MASKS (replaces the soldier's default monkey cap on meshGroups.headMasked)
+      CharacterRenderer.setMeshesVisible(meshGroups.headMasked, true);
+      if (maskItem) {
+        const isHoodOrWrap =
+          maskItem.archetype === 'skull_balaclava' ||
+          maskItem.archetype === 'camo_balaclava' ||
+          maskItem.archetype === 'tactical_balaclava' ||
+          maskItem.archetype === 'shemagh_mask' ||
+          maskItem.archetype === 'ninja_mask';
+        if (isHoodOrWrap) {
+          CharacterRenderer.applyCosmeticStyleToMeshes(meshGroups.headMasked, maskItem);
+        } else {
+          // Strip original olive monkey cap texture and apply clean dark/secondary liner under the 3D mask shell
+          CharacterRenderer.applyCosmeticStyleToMeshes(meshGroups.headMasked, undefined, maskItem.colors.secondary);
+        }
+        const maskGroup = buildMaskCosmeticGroup(maskItem);
+        trackMount(cosmeticMounts.eyes, maskGroup);
+      } else {
+        CharacterRenderer.applyCosmeticStyleToMeshes(meshGroups.headMasked, undefined);
+      }
+      return;
+    }
+
+    // PROCEDURAL FALLBACK CHARACTER COSMETICS (while GLB downloads or on low-mem fallback)
+    if (upperItem) {
+      const upperMesh = buildUpperCosmeticGroup(upperItem);
+      upperMesh.position.set(0, 0.14, 0);
+      trackMount(char.torso, upperMesh);
+    }
+    if (lowerItem) {
+      const lowerExtra = buildLowerCosmeticGroups(lowerItem);
+      if (lowerExtra.hips) {
+        lowerExtra.hips.position.set(0, -0.34, 0);
+        trackMount(char.torso, lowerExtra.hips);
+      }
+    }
+    if (backpackItem) {
+      const pack = buildBackpackCosmeticGroup(backpackItem);
+      pack.position.set(0, 0.08, -0.2);
+      trackMount(char.torso, pack);
+    }
+    if (headwearItem) {
+      const hat = buildHeadwearCosmeticGroup(headwearItem);
+      hat.position.set(0, 0.2, 0);
+      trackMount(char.head, hat);
+    }
+    if (gogglesItem) {
+      const gog = buildGogglesCosmeticGroup(gogglesItem);
+      gog.position.set(0, 0.1, 0.14);
+      trackMount(char.head, gog);
+    }
+    if (maskItem) {
+      const maskMesh = buildMaskCosmeticGroup(maskItem);
+      maskMesh.position.set(0, 0.1, 0.14);
+      trackMount(char.head, maskMesh);
+    }
   }
 
   public static resolveAnimState(

@@ -14,9 +14,14 @@ import {
   PlayerProfile,
   LootRarity,
   CamoPattern,
+  CosmeticLoadout,
   ThrowableType,
   WeaponAttachmentId,
 } from '../shared/types.ts';
+import {
+  sanitizeCosmeticLoadout,
+  generateRandomBotCosmeticLoadout,
+} from '../shared/cosmetics.ts';
 import { computeHorizontalMoveVector, getForwardVectorFromYaw } from '../shared/movement.ts';
 import {
   WEAPON_CATALOG,
@@ -104,6 +109,7 @@ export interface PlayerRegistryRecord {
   publicCode: string;
   nickname: string;
   outfit: CamoPattern;
+  cosmeticLoadout?: CosmeticLoadout;
   lastSeen: number;
   stats: {
     totalKills: number;
@@ -177,6 +183,10 @@ function sanitizeProfile(raw: Partial<PlayerProfile> | undefined): PlayerProfile
     publicCode: sanitizePublicCode(raw?.publicCode) || '',
     nickname: sanitizeNickname(raw?.nickname),
     outfit: sanitizeOutfit(raw?.outfit),
+    cosmeticLoadout:
+      raw?.cosmeticLoadout !== undefined
+        ? sanitizeCosmeticLoadout(raw.cosmeticLoadout, false)
+        : undefined,
     createdTime: typeof raw?.createdTime === 'number' && Number.isFinite(raw.createdTime) ? raw.createdTime : Date.now(),
     stats: {
       totalKills: Math.max(0, Math.floor(Number(raw?.stats?.totalKills) || 0)),
@@ -750,6 +760,7 @@ export class GameRoomManager {
           publicCode: rec.publicCode,
           nickname: rec.nickname,
           outfit: rec.outfit,
+          cosmeticLoadout: rec.cosmeticLoadout,
           lastSeen: rec.lastSeen,
           stats: { ...rec.stats },
         });
@@ -874,6 +885,7 @@ export class GameRoomManager {
         publicCode: persisted.record.publicCode,
         nickname: persisted.record.nickname,
         outfit: persisted.record.outfit,
+        cosmeticLoadout: persisted.record.cosmeticLoadout,
         lastSeen: persisted.record.lastSeen,
         stats: { ...persisted.record.stats },
       });
@@ -886,6 +898,8 @@ export class GameRoomManager {
       publicCode: cleanCode,
       nickname: sanitizeNickname(clean.nickname || existing?.nickname),
       outfit: sanitizeOutfit(clean.outfit || existing?.outfit),
+      cosmeticLoadout:
+        clean.cosmeticLoadout !== undefined ? clean.cosmeticLoadout : existing?.cosmeticLoadout,
       lastSeen: Date.now(),
       stats: {
         totalKills: Math.max(existing?.stats.totalKills || 0, clean.stats.totalKills),
@@ -912,6 +926,7 @@ export class GameRoomManager {
       publicCode: restored.record.publicCode,
       nickname: restored.record.nickname,
       outfit: restored.record.outfit,
+      cosmeticLoadout: restored.record.cosmeticLoadout,
       lastSeen: restored.record.lastSeen,
       stats: { ...restored.record.stats },
     });
@@ -949,6 +964,7 @@ export class GameRoomManager {
     publicCode: string;
     nickname: string;
     outfit: CamoPattern;
+    cosmeticLoadout?: CosmeticLoadout;
     status: 'online' | 'in_match' | 'offline';
     stats: PlayerRegistryRecord['stats'];
   } | null {
@@ -962,6 +978,7 @@ export class GameRoomManager {
       publicCode: record.publicCode,
       nickname: record.nickname,
       outfit: record.outfit,
+      cosmeticLoadout: record.cosmeticLoadout,
       status: this.getLiveStatusForPlayer(record.id, record.publicCode),
       stats: record.stats,
     };
@@ -1922,6 +1939,9 @@ export class GameRoomManager {
     player.lastMoveAt = Date.now();
     player.state.nickname = profile.nickname || player.state.nickname;
     player.state.outfit = profile.outfit || player.state.outfit;
+    if (profile.cosmeticLoadout !== undefined) {
+      player.state.cosmeticLoadout = profile.cosmeticLoadout;
+    }
     room.lastActivityAt = Date.now();
 
     this.socketToSession.set(ws, { roomId: room.state.roomId, playerId: profile.id });
@@ -1992,6 +2012,7 @@ export class GameRoomManager {
       isBot: false,
       ready: isHost,
       outfit: profile.outfit || 'woodland',
+      cosmeticLoadout: sanitizeCosmeticLoadout(profile.cosmeticLoadout, !profile.cosmeticLoadout),
       health: 100,
       x: sx,
       y: sy,
@@ -2136,6 +2157,7 @@ export class GameRoomManager {
       isBot: true,
       ready: true,
       outfit: ['woodland', 'desert', 'arctic', 'urban', 'black_ops'][idx % 5] as CamoPattern,
+      cosmeticLoadout: generateRandomBotCosmeticLoadout(),
       health: 100,
       x: bx,
       y: by,

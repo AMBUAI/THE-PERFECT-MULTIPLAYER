@@ -30,6 +30,10 @@ import {
   WEAPON_CATALOG,
 } from '../../shared/weapons.ts';
 import {
+  generateRandomBotCosmeticLoadout,
+  sanitizeCosmeticLoadout,
+} from '../../shared/cosmetics.ts';
+import {
   buildDynamicColliders,
   ChestSpawnDef,
   getMapLayout,
@@ -448,6 +452,7 @@ export class OfflinePracticeSession {
       isBot: false,
       ready: true,
       outfit: this.profile.outfit,
+      cosmeticLoadout: sanitizeCosmeticLoadout(this.profile.cosmeticLoadout, !this.profile.cosmeticLoadout),
       health: 100,
       x: lx,
       y: ly,
@@ -499,6 +504,7 @@ export class OfflinePracticeSession {
         isBot: true,
         ready: true,
         outfit: BOT_OUTFITS[i % BOT_OUTFITS.length],
+        cosmeticLoadout: generateRandomBotCosmeticLoadout(),
         health: 100,
         x: bx,
         y: by,

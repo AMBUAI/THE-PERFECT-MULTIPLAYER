@@ -12,6 +12,7 @@ import {
   WeaponAttachmentId,
 } from '../shared/types.ts';
 import { MAPS_CATALOG, resolveWinningMap } from '../shared/maps.ts';
+import { sanitizeCosmeticLoadout } from '../shared/cosmetics.ts';
 import { NetworkClient } from './game/NetworkClient.ts';
 import { GameEngine, preloadMatchAssets } from './game/GameEngine.ts';
 import { OfflinePracticeSession } from './game/OfflinePracticeSession.ts';
@@ -33,6 +34,10 @@ import { OfflineIndicator } from './components/PWAControls.tsx';
 import { soundEngine } from './audio/SoundSystem.ts';
 import { getBackendHttpBase } from './game/backendConfig.ts';
 import { loadSoldierModelTemplate } from './game/SoldierModelLoader.ts';
+import {
+  loadMilitaryBackpackTemplate,
+  loadSmallBackpackTemplate,
+} from './game/CosmeticModelLoader.ts';
 import { safeRequestPointerLock } from './game/pointerLock.ts';
 import { useMatchViewport } from './components/LandscapeFitContainer.tsx';
 
@@ -72,7 +77,24 @@ export default function App() {
     const saved = localStorage.getItem('tpm_player_profile');
     if (saved) {
       try {
-        return JSON.parse(saved);
+        const parsed = JSON.parse(saved) as PlayerProfile;
+        const rawCosmetics = parsed.cosmeticLoadout;
+        const isLegacyFixedDefault =
+          rawCosmetics &&
+          rawCosmetics.upper === 'upper_plate_carrier_vest' &&
+          rawCosmetics.lower === 'lower_standard_combat_trousers' &&
+          !rawCosmetics.backpack &&
+          rawCosmetics.gloves === 'gloves_standard_tactical_gloves' &&
+          rawCosmetics.boots === 'boots_standard_combat_boots' &&
+          rawCosmetics.headwear === 'head_mich_style_combat_helmet' &&
+          rawCosmetics.goggles === 'goggles_black_tactical_sunglasses' &&
+          !rawCosmetics.mask;
+        return {
+          ...parsed,
+          cosmeticLoadout: isLegacyFixedDefault
+            ? sanitizeCosmeticLoadout(null, true)
+            : sanitizeCosmeticLoadout(rawCosmetics ?? null, !rawCosmetics),
+        };
       } catch {}
     }
     const initial: PlayerProfile = {
@@ -80,6 +102,7 @@ export default function App() {
       publicCode: generate15DigitCode(),
       nickname: 'Operator_' + Math.floor(100 + Math.random() * 900),
       outfit: 'woodland',
+      cosmeticLoadout: sanitizeCosmeticLoadout(null, true),
       createdTime: Date.now(),
       stats: {
         totalKills: 0,
@@ -205,6 +228,8 @@ export default function App() {
       }
     });
     loadSoldierModelTemplate();
+    loadMilitaryBackpackTemplate();
+    loadSmallBackpackTemplate();
   }, []);
 
   // Compulsory Fullscreen + Landscape Lock on User's First Tap (Mobile / Touch PWA)
@@ -241,8 +266,15 @@ export default function App() {
   }, []);
 
   const updateProfile = (updated: Partial<PlayerProfile>) => {
+    const sanitizedPatch: Partial<PlayerProfile> = updated.cosmeticLoadout !== undefined
+      ? {
+          ...updated,
+          cosmeticLoadout: sanitizeCosmeticLoadout(updated.cosmeticLoadout, false),
+        }
+      : updated;
+
     setProfile((prev) => {
-      const next = { ...prev, ...updated };
+      const next = { ...prev, ...sanitizedPatch };
       localStorage.setItem('tpm_player_profile', JSON.stringify(next));
       syncProfileToBackend(next).then((tokens) => {
         if (tokens && (tokens.recoveryKey || tokens.sessionToken)) {
@@ -260,8 +292,8 @@ export default function App() {
       if (isConnected) {
         networkClientRef.current?.registerPresence(next);
       }
-      if (updated.outfit && gameEngineRef.current) {
-        gameEngineRef.current.setLocalOutfit(updated.outfit);
+      if ((sanitizedPatch.outfit !== undefined || sanitizedPatch.cosmeticLoadout !== undefined) && gameEngineRef.current) {
+        gameEngineRef.current.setLocalOutfit(next.outfit, next.cosmeticLoadout);
       }
       return next;
     });
@@ -677,14 +709,14 @@ export default function App() {
         },
       });
       engine.localPlayerId = profileRef.current.id;
-      engine.setLocalOutfit(profileRef.current.outfit);
+      engine.setLocalOutfit(profileRef.current.outfit, profileRef.current.cosmeticLoadout);
       engine.setThirdPerson(isThirdPerson);
       gameEngineRef.current = engine;
     }
 
     if (gameEngineRef.current) {
       gameEngineRef.current.setOverlayOpen(false);
-      gameEngineRef.current.setLocalOutfit(profileRef.current.outfit);
+      gameEngineRef.current.setLocalOutfit(profileRef.current.outfit, profileRef.current.cosmeticLoadout);
       gameEngineRef.current.loadMap(mapId, [], []);
       if (initialPlayer && !practiceMode) {
         gameEngineRef.current.seedInitialPlayerState(initialPlayer);
@@ -1042,6 +1074,7 @@ export default function App() {
         <OutfitForBattlePage
           profile={profile}
           onSelectOutfit={(outfit) => updateProfile({ outfit })}
+          onUpdateCosmetics={(cosmeticLoadout) => updateProfile({ cosmeticLoadout })}
           backLabel={outfitReturnTarget === 'profile' ? 'Back to Profile' : 'Back to Dashboard'}
           onBack={() => {
             setGameState('menu');

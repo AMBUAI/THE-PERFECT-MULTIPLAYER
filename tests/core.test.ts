@@ -16,7 +16,15 @@ import {
   STARTER_WEAPON_ID,
 } from '../shared/weapons.ts';
 import { resolveWinningMap } from '../shared/maps.ts';
-import type { PlayerProfile, WSServerMessage } from '../shared/types.ts';
+import {
+  COSMETIC_CATALOG,
+  COSMETIC_ITEMS_LIST,
+  COSMETIC_ITEMS_BY_CATEGORY,
+  DEFAULT_COSMETIC_LOADOUT,
+  sanitizeCosmeticLoadout,
+  countEquippedCosmetics,
+} from '../shared/cosmetics.ts';
+import type { CosmeticCategory, PlayerProfile, WSServerMessage } from '../shared/types.ts';
 import * as THREE from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import {
@@ -1238,5 +1246,190 @@ test('HUD button sizes clamp cleanly in storage and server accepts tap-to-slide 
   } finally {
     await cleanup();
   }
+});
+
+test('Cosmetic catalogue provides 381 unique visual-only items across 8 categories', () => {
+  assert.equal(COSMETIC_ITEMS_LIST.length, 381);
+  const expectedCounts: Record<CosmeticCategory, number> = {
+    upper: 50,
+    lower: 46,
+    backpack: 45,
+    gloves: 36,
+    boots: 39,
+    headwear: 102,
+    goggles: 48,
+    mask: 15,
+  };
+
+  const seenIds = new Set<string>();
+  const hexRegex = /^#[0-9a-fA-F]{6}$/;
+  const forbiddenStatKeys = ['damage', 'health', 'armor', 'speed', 'fireRate', 'recoil'] as const;
+
+  for (const [cat, expectedCount] of Object.entries(expectedCounts) as Array<[CosmeticCategory, number]>) {
+    const items = COSMETIC_ITEMS_BY_CATEGORY[cat];
+    assert.equal(items.length, expectedCount, `Category ${cat} count mismatch`);
+    for (const item of items) {
+      assert.equal(seenIds.has(item.id), false, `Duplicate cosmetic ID: ${item.id}`);
+      seenIds.add(item.id);
+      assert.equal(item.category, cat);
+      assert.equal(COSMETIC_CATALOG[item.id], item);
+      assert.match(item.colors.primary, hexRegex, `Invalid primary hex on ${item.id}`);
+      assert.match(item.colors.secondary, hexRegex, `Invalid secondary hex on ${item.id}`);
+      assert.match(item.colors.accent, hexRegex, `Invalid accent hex on ${item.id}`);
+      if (item.colors.lens) {
+        assert.match(item.colors.lens, hexRegex, `Invalid lens hex on ${item.id}`);
+      }
+      if (item.colors.emissive) {
+        assert.match(item.colors.emissive, hexRegex, `Invalid emissive hex on ${item.id}`);
+      }
+      for (const statKey of forbiddenStatKeys) {
+        assert.equal(
+          Object.prototype.hasOwnProperty.call(item, statKey),
+          false,
+          `Cosmetic ${item.id} must not grant gameplay stat ${statKey}`
+        );
+      }
+    }
+  }
+  assert.equal(seenIds.size, 381);
+});
+
+test('sanitizeCosmeticLoadout validates 8 slots including masks, rejects cross-category & prototype keys, and preserves nulls', () => {
+  const validUpper = COSMETIC_ITEMS_BY_CATEGORY.upper[0].id;
+  const validHead = COSMETIC_ITEMS_BY_CATEGORY.headwear[0].id;
+  const validGloves = COSMETIC_ITEMS_BY_CATEGORY.gloves[0].id;
+  const validMask = COSMETIC_ITEMS_BY_CATEGORY.mask[0].id;
+
+  const defaults = sanitizeCosmeticLoadout(undefined, true);
+  assert.deepEqual(defaults, DEFAULT_COSMETIC_LOADOUT);
+  assert.equal(countEquippedCosmetics(defaults), 0);
+
+  const partial = sanitizeCosmeticLoadout({ upper: validUpper, mask: validMask, goggles: null }, true);
+  assert.equal(partial.upper, validUpper);
+  assert.equal(partial.mask, validMask);
+  assert.equal(partial.goggles, null);
+  assert.equal(partial.lower, DEFAULT_COSMETIC_LOADOUT.lower);
+
+  const spoofPayload: Record<string, unknown> = {
+    upper: validHead, // cross-category ID must be rejected
+    lower: 'non_existent_item',
+    backpack: null,
+    gloves: validGloves,
+    mask: validUpper, // cross-category ID must be rejected
+  };
+  Object.defineProperty(spoofPayload, '__proto__', { value: { polluted: true }, enumerable: true });
+  Object.defineProperty(spoofPayload, 'constructor', { value: 'polluted', enumerable: true });
+  Object.defineProperty(spoofPayload, 'prototype', { value: 'polluted', enumerable: true });
+
+  const sanitized = sanitizeCosmeticLoadout(spoofPayload, false);
+  assert.equal(sanitized.upper, null);
+  assert.equal(sanitized.lower, null);
+  assert.equal(sanitized.backpack, null);
+  assert.equal(sanitized.gloves, validGloves);
+  assert.equal(sanitized.mask, null);
+  assert.equal(Object.prototype.hasOwnProperty.call(sanitized, 'constructor'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(sanitized, 'prototype'), false);
+  assert.equal(countEquippedCosmetics(sanitized), 1);
+
+  const fallbackOnBad = sanitizeCosmeticLoadout({ upper: validHead, mask: validHead }, true);
+  assert.equal(fallbackOnBad.upper, DEFAULT_COSMETIC_LOADOUT.upper);
+  assert.equal(fallbackOnBad.mask, DEFAULT_COSMETIC_LOADOUT.mask);
+});
+
+test('PersistenceStore and GameRoomManager persist and broadcast sanitized cosmeticLoadout', async () => {
+  const { store, manager, cleanup } = await createTempEnv();
+  try {
+    const pickedUpper = COSMETIC_ITEMS_BY_CATEGORY.upper[3].id;
+    const pickedBack = COSMETIC_ITEMS_BY_CATEGORY.backpack[4].id;
+    const pickedGoggles = COSMETIC_ITEMS_BY_CATEGORY.goggles[2].id;
+    const pickedMask = COSMETIC_ITEMS_BY_CATEGORY.mask[0].id;
+    const wrongCategoryHead = COSMETIC_ITEMS_BY_CATEGORY.boots[0].id;
+
+    const prof = makeProfile({
+      id: 'cosmetic_op_1',
+      publicCode: 'COSM0001',
+      nickname: 'GearCheck',
+    });
+    prof.cosmeticLoadout = {
+      upper: pickedUpper,
+      lower: null,
+      backpack: pickedBack,
+      gloves: 'fake_glove_id',
+      boots: DEFAULT_COSMETIC_LOADOUT.boots,
+      headwear: wrongCategoryHead,
+      goggles: pickedGoggles,
+      mask: pickedMask,
+    };
+
+    const upserted = store.upsertPlayer(prof);
+    assert.ok(upserted.recoveryKey);
+    assert.equal(upserted.record.cosmeticLoadout?.upper, pickedUpper);
+    assert.equal(upserted.record.cosmeticLoadout?.lower, null);
+    assert.equal(upserted.record.cosmeticLoadout?.backpack, pickedBack);
+    assert.equal(upserted.record.cosmeticLoadout?.gloves, null);
+    assert.equal(upserted.record.cosmeticLoadout?.headwear, null);
+    assert.equal(upserted.record.cosmeticLoadout?.goggles, pickedGoggles);
+    assert.equal(upserted.record.cosmeticLoadout?.mask, pickedMask);
+
+    const restored = store.restoreByRecoveryKey('COSM0001', upserted.recoveryKey!);
+    assert.ok(restored);
+    assert.equal(restored!.record.cosmeticLoadout?.upper, pickedUpper);
+    assert.equal(restored!.record.cosmeticLoadout?.lower, null);
+    assert.equal(restored!.record.cosmeticLoadout?.backpack, pickedBack);
+    assert.equal(restored!.record.cosmeticLoadout?.goggles, pickedGoggles);
+    assert.equal(restored!.record.cosmeticLoadout?.mask, pickedMask);
+
+    const ws = createMockSocket();
+    manager.handleMessage(ws as unknown as WebSocket, JSON.stringify({ type: 'join_lobby', profile: prof }));
+    const joined = ws.sent.find((m) => m.type === 'joined_room');
+    assert.ok(joined && joined.type === 'joined_room');
+
+    const localPlayer = joined.room.players['cosmetic_op_1'];
+    assert.ok(localPlayer);
+    assert.equal(localPlayer.cosmeticLoadout?.upper, pickedUpper);
+    assert.equal(localPlayer.cosmeticLoadout?.lower, null);
+    assert.equal(localPlayer.cosmeticLoadout?.backpack, pickedBack);
+    assert.equal(localPlayer.cosmeticLoadout?.gloves, null);
+    assert.equal(localPlayer.cosmeticLoadout?.headwear, null);
+    assert.equal(localPlayer.cosmeticLoadout?.goggles, pickedGoggles);
+    assert.equal(localPlayer.cosmeticLoadout?.mask, pickedMask);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('WEAPON_CATALOG audit confirms 80 weapons across 11 categories with valid rarities and hotbar labels', () => {
+  const weapons = Object.values(WEAPON_CATALOG);
+  assert.equal(weapons.length, 80);
+
+  const categories = new Set(weapons.map((w) => w.category));
+  assert.equal(categories.size, 11);
+
+  const rarityCounts: Record<string, number> = {
+    common: 0,
+    uncommon: 0,
+    rare: 0,
+    epic: 0,
+    legendary: 0,
+  };
+
+  for (const weapon of weapons) {
+    rarityCounts[weapon.rarity] = (rarityCounts[weapon.rarity] || 0) + 1;
+    const label = getWeaponHotbarShortLabel(weapon.id);
+    assert.ok(label.length >= 2 && label.length <= 10, `Invalid hotbar label "${label}" for ${weapon.id}`);
+  }
+
+  assert.deepEqual(rarityCounts, {
+    common: 8,
+    uncommon: 19,
+    rare: 26,
+    epic: 18,
+    legendary: 9,
+  });
+
+  assert.equal(getWeaponHotbarShortLabel('tanto'), 'TANTO');
+  assert.equal(getWeaponHotbarShortLabel('khunda'), 'KHUNDA');
+  assert.equal(getWeaponHotbarShortLabel('dao'), 'DAO');
+  assert.equal(getWeaponHotbarShortLabel('bolo'), 'BOLO');
 });
 

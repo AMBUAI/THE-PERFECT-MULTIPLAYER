@@ -435,9 +435,21 @@ export class WeaponRenderer {
         group.add(lens);
 
         // Precision Cheek-Riser Stock & Ergonomic Grip
-        const stock = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.105, 0.36), polymerMat);
+        const stock = new THREE.Mesh(
+          new THREE.BoxGeometry(0.054, 0.105, weapon.id === 'kar98k' || weapon.id === 'mosin_nagant' ? 0.42 : 0.36),
+          weapon.id === 'kar98k' || weapon.id === 'mosin_nagant' ? furnitureMat : polymerMat
+        );
         stock.position.set(0, -0.03, 0.25);
         group.add(stock);
+
+        if (weapon.id === 'barrett_m82') {
+          const carryHandle = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.025, 0.14), metalGreyMat);
+          carryHandle.position.set(0.025, 0.055, -0.34);
+          group.add(carryHandle);
+          const monopod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.09, 8), accentMat);
+          monopod.position.set(0, -0.1, 0.32);
+          group.add(monopod);
+        }
 
         const cheekRiser = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.035, 0.16), furnitureMat);
         cheekRiser.position.set(0, 0.035, 0.24);
@@ -637,6 +649,22 @@ export class WeaponRenderer {
         receiver.position.set(0, 0, 0);
         group.add(receiver);
 
+        if (weapon.id === 'saiga12') {
+          const boxMag = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.18, 0.088), polymerMat);
+          boxMag.rotation.x = 0.2;
+          boxMag.position.set(0, -0.12, -0.08);
+          group.add(boxMag);
+        } else if (weapon.id === 'keltec_ksg') {
+          const secondTube = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.64, 12), metalGreyMat);
+          secondTube.rotation.x = Math.PI / 2;
+          secondTube.position.set(0.028, -0.02, -0.34);
+          group.add(secondTube);
+        } else if (weapon.id === 'spas12') {
+          const heatshield = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.022, 0.56), metalGreyMat);
+          heatshield.position.set(0, 0.046, -0.4);
+          group.add(heatshield);
+        }
+
         this.addPicatinnyRail(group, 0, 0.05, -0.14, 0.12, 0.034, metalGreyMat);
 
         // Side Saddle 12ga Red Shells
@@ -705,15 +733,36 @@ export class WeaponRenderer {
           helicalMag.rotation.x = Math.PI / 2;
           helicalMag.position.set(0, -0.052, -0.22);
           group.add(helicalMag);
+        } else if (weapon.id === 'p90') {
+          // Iconic top-mounted translucent 50-round horizontal magazine + thumbhole bridge
+          const topMag = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.028, 0.26), polymerMat);
+          topMag.position.set(0, 0.054, -0.18);
+          group.add(topMag);
+          const thumbBridge = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.08, 0.08), polymerMat);
+          thumbBridge.position.set(0, -0.06, 0.14);
+          group.add(thumbBridge);
+        } else if (weapon.id === 'kriss_vector') {
+          // Distinctive Super-V forward angled magwell
+          const vHousing = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 0.1), polymerMat);
+          vHousing.rotation.x = 0.22;
+          vHousing.position.set(0, -0.08, -0.14);
+          group.add(vHousing);
+          const extMag = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.18, 0.045), metalGreyMat);
+          extMag.rotation.x = 0.22;
+          extMag.position.set(0, -0.18, -0.16);
+          group.add(extMag);
         } else {
           const mag = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.23, 0.046), metalGreyMat);
           mag.rotation.x = 0.22;
-          mag.position.set(0, -0.14, -0.08);
+          const magZ = weapon.id === 'uzi' || weapon.id === 'mac10' ? 0.08 : -0.08;
+          mag.position.set(0, -0.14, magZ);
           group.add(mag);
 
-          const foregrip = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.1, 10), polymerMat);
-          foregrip.position.set(0, -0.07, -0.25);
-          group.add(foregrip);
+          if (weapon.id !== 'uzi' && weapon.id !== 'mac10') {
+            const foregrip = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.1, 10), polymerMat);
+            foregrip.position.set(0, -0.07, -0.25);
+            group.add(foregrip);
+          }
         }
 
         const stock = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.085, 0.24), metalGreyMat);
@@ -792,10 +841,20 @@ export class WeaponRenderer {
         barrel.position.set(0, 0.02, -0.185);
         group.add(barrel);
 
-        const grip = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.135, 0.058), polymerMat);
+        const pistolGripMat =
+          weapon.id === 'm1911' || weapon.id === 'tt33'
+            ? new THREE.MeshStandardMaterial({ color: 0x6b3e26, roughness: 0.72, metalness: 0.06 })
+            : polymerMat;
+        const grip = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.135, 0.058), pistolGripMat);
         grip.rotation.x = -0.32;
         grip.position.set(0, -0.088, 0.042);
         group.add(grip);
+
+        if (weapon.id === 'desert_eagle') {
+          const longRib = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.038, 0.12), accentMat);
+          longRib.position.set(0, 0.022, -0.17);
+          group.add(longRib);
+        }
 
         const magBase = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.018, 0.062), metalGreyMat);
         magBase.rotation.x = -0.32;
@@ -848,12 +907,25 @@ export class WeaponRenderer {
         heatShield.position.set(0, 0.04, -0.2);
         group.add(heatShield);
 
-        const warhead = new THREE.Mesh(new THREE.ConeGeometry(0.082, 0.24, 16), metalGreyMat);
-        warhead.rotation.x = -Math.PI / 2;
-        warhead.position.set(0, 0.04, -0.96);
-        group.add(warhead);
+        if (weapon.id === 'javelin') {
+          const cluPod = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.11, 0.22), polymerMat);
+          cluPod.position.set(-0.08, 0.04, -0.22);
+          group.add(cluPod);
+          const frontCap = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.078, 0.12, 16), polymerMat);
+          frontCap.rotation.x = Math.PI / 2;
+          frontCap.position.set(0, 0.04, -0.84);
+          group.add(frontCap);
+        } else {
+          const warhead = new THREE.Mesh(new THREE.ConeGeometry(0.082, 0.24, 16), metalGreyMat);
+          warhead.rotation.x = -Math.PI / 2;
+          warhead.position.set(0, 0.04, -0.96);
+          group.add(warhead);
+        }
 
-        const exhaust = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.18, 16), metalDarkMat);
+        const exhaust = new THREE.Mesh(
+          new THREE.ConeGeometry(weapon.id === 'at4' || weapon.id === 'carl_gustaf' ? 0.105 : 0.09, 0.18, 16),
+          metalDarkMat
+        );
         exhaust.rotation.x = Math.PI / 2;
         exhaust.position.set(0, 0.04, 0.35);
         group.add(exhaust);
@@ -1254,11 +1326,18 @@ export class WeaponRenderer {
         flashHider.position.set(0, 0.015, -0.94);
         group.add(flashHider);
 
-        // Ribbed 30-Round Magazine + Pistol Grip + Buffer Tube + Adjustable Stock
+        // Ribbed 30-Round Magazine (Bullpups place mag behind grip!) + Pistol Grip + Buffer Tube + Adjustable Stock
+        const isBullpupAr = weapon.id === 'famas' || weapon.id === 'aug_a3' || weapon.id === 'qbz95';
         const mag = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.075), isWoodWeapon ? furnitureMat : metalGreyMat);
-        mag.rotation.x = 0.24;
-        mag.position.set(0, -0.13, -0.14);
+        mag.rotation.x = isBullpupAr ? -0.14 : 0.24;
+        mag.position.set(0, -0.13, isBullpupAr ? 0.22 : -0.14);
         group.add(mag);
+
+        if (isBullpupAr) {
+          const carryRail = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.028, 0.28), metalDarkMat);
+          carryRail.position.set(0, 0.056, -0.12);
+          group.add(carryRail);
+        }
 
         const grip = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.14, 0.06), furnitureMat);
         grip.rotation.x = -0.3;

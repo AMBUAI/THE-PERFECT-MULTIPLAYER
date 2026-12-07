@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Copy, Check, Shield, Key, RotateCcw, Shirt, Users, ChevronRight } from 'lucide-react';
 import { PlayerProfile, CamoPattern } from '../../shared/types.ts';
+import { countEquippedCosmetics, sanitizeCosmeticLoadout } from '../../shared/cosmetics.ts';
 import { soundEngine } from '../audio/SoundSystem.ts';
 import { getBackendHttpBase } from '../game/backendConfig.ts';
 
@@ -41,6 +42,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
   const serverRecoveryKey = profile.recoveryKey;
   const activeOutfit = CAMO_LABELS[profile.outfit] || CAMO_LABELS.woodland;
+  const equippedCosmeticCount = countEquippedCosmetics(
+    sanitizeCosmeticLoadout(profile.cosmeticLoadout ?? null, !profile.cosmeticLoadout)
+  );
 
   const handleSaveNickname = (e: React.FormEvent) => {
     e.preventDefault();
@@ -94,6 +98,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           publicCode: data.player.publicCode,
           nickname: data.player.nickname,
           outfit: data.player.outfit,
+          cosmeticLoadout: sanitizeCosmeticLoadout(
+            data.player.cosmeticLoadout ?? null,
+            !data.player.cosmeticLoadout
+          ),
           createdTime: data.player.createdTime,
           stats: data.player.stats,
           sessionToken: data.sessionToken,
@@ -338,7 +346,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   />
                   <div className="min-w-0 flex-1">
                     <div className="text-base font-bold text-white truncate">{activeOutfit.name}</div>
-                    <div className="text-xs text-neutral-400 truncate">{activeOutfit.desc}</div>
+                    <div className="text-xs text-neutral-400 truncate">
+                      {equippedCosmeticCount} / 8 Modular Slots · {activeOutfit.desc}
+                    </div>
                   </div>
                 </div>
 

@@ -1,0 +1,161 @@
+THE PERFECT MULTIPLAYER COMPLETE WEAPON INVENTORY — 80 WEAPONS
+
+Rarity tiers: - Common: Standard, widely available weapons. - Uncommon:
+Slightly more specialised weapons. - Rare: Distinctive or higher-value
+weapons. - Epic: Premium or specialised weapons. - Legendary:
+Exceptional weapons intended to feel especially special.
+
+The inventory below preserves the names, IDs, and rarity assignments of
+the original 37 weapons, then adds 43 proposed weapons.
+
+============================================================ 1. ASSAULT
+RIFLES — 12 ============================================================
+
+1.  M4A1 Carbine | ID: m4a1 | Rarity: Uncommon
+2.  AK-103 Assault | ID: ak103 | Rarity: Rare
+3.  HK416 Special | ID: hk416 | Rarity: Epic
+4.  FN SCAR-L | ID: scar_l | Rarity: Rare
+5.  FAMAS F1 Bullpup | ID: famas | Rarity: Uncommon
+6.  AKM Assault Rifle | ID: akm | Rarity: Rare
+7.  M16A4 Rifle | ID: m16a4 | Rarity: Rare
+8.  Steyr AUG A3 | ID: aug_a3 | Rarity: Epic
+9.  HK G36C | ID: g36c | Rarity: Epic
+10. QBZ-95 | ID: qbz95 | Rarity: Rare
+11. Galil ACE 32 | ID: galil_ace32 | Rarity: Uncommon
+12. FN FNC | ID: fnc | Rarity: Uncommon
+
+============================================================ 2.
+SUBMACHINE GUNS (SMGs) — 10
+============================================================
+
+1.  MP5 Tactical | ID: mp5 | Rarity: Common
+2.  UMP-45 | ID: ump45 | Rarity: Uncommon
+3.  P90 PDW | ID: p90 | Rarity: Rare
+4.  PP-19 Vityaz | ID: pp19 | Rarity: Uncommon
+5.  KRISS Vector Super V | ID: kriss_vector | Rarity: Legendary
+6.  Uzi | ID: uzi | Rarity: Common
+7.  MP7 | ID: mp7 | Rarity: Epic
+8.  MAC-10 | ID: mac10 | Rarity: Uncommon
+9.  PP-19 Bizon | ID: pp19_bizon | Rarity: Rare
+10. CZ Scorpion EVO 3 | ID: scorpion_evo3 | Rarity: Epic
+
+============================================================ 3. SHOTGUNS
+— 6 ============================================================
+
+1.  Remington 870 Express | ID: remington870 | Rarity: Common
+2.  Benelli M4 Super 90 | ID: benelli_m4 | Rarity: Rare
+3.  Kel-Tec KSG Dual-Tube | ID: keltec_ksg | Rarity: Epic
+4.  SPAS-12 | ID: spas12 | Rarity: Epic
+5.  Saiga-12 | ID: saiga12 | Rarity: Rare
+6.  Mossberg 500 | ID: mossberg500 | Rarity: Uncommon
+
+============================================================ 4. SNIPER
+RIFLES — 6 ============================================================
+
+1.  AWM .338 Magnum | ID: awm | Rarity: Legendary
+2.  Barrett M82 .50 Cal | ID: barrett_m82 | Rarity: Legendary
+3.  M24 Sniper Weapon System | ID: m24 | Rarity: Rare
+4.  Karabiner 98k | ID: kar98k | Rarity: Rare
+5.  Mosin-Nagant | ID: mosin_nagant | Rarity: Uncommon
+6.  Accuracy International L96A1 | ID: l96a1 | Rarity: Epic
+
+============================================================ 5.
+DESIGNATED MARKSMAN RIFLES (DMRs) — 6
+============================================================
+
+1.  Mk 14 EBR Mod 1 | ID: m14_ebr | Rarity: Rare
+2.  SR-25 Match Sniper | ID: sr25 | Rarity: Epic
+3.  Dragunov SVD Sniper | ID: svd | Rarity: Rare
+4.  SKS Rifle | ID: sks | Rarity: Uncommon
+5.  Ruger Mini-14 | ID: mini14 | Rarity: Rare
+6.  L1A1 Self-Loading Rifle | ID: l1a1_slr | Rarity: Epic
+
+============================================================ 6. LIGHT
+MACHINE GUNS (LMGs) — 6
+============================================================
+
+1.  M249 SAW Belt-Fed | ID: m249 | Rarity: Rare
+2.  PKM Heavy Machine Gun | ID: pkm | Rarity: Epic
+3.  M60 “The Pig” | ID: m60 | Rarity: Rare
+4.  DP-28 | ID: dp28 | Rarity: Rare
+5.  RPK | ID: rpk | Rarity: Uncommon
+6.  MG3 | ID: mg3 | Rarity: Epic
+
+============================================================ 7. PISTOLS
+— 8 ============================================================
+
+1.  Glock 17 Tactical | ID: glock17 | Rarity: Common
+2.  Beretta M9 Military | ID: beretta_m9 | Rarity: Common
+3.  Desert Eagle .50 AE | ID: desert_eagle | Rarity: Rare
+4.  SIG P226 Navy | ID: sig_p226 | Rarity: Uncommon
+5.  Colt M1911 | ID: m1911 | Rarity: Uncommon
+6.  FN Five-seveN | ID: five_seven | Rarity: Rare
+7.  CZ 75 | ID: cz75 | Rarity: Common
+8.  Tokarev TT-33 | ID: tt33 | Rarity: Uncommon
+
+============================================================ 8. MELEE
+WEAPONS — 15
+============================================================
+
+1.  Combat Knife | ID: combat_knife | Rarity: Common
+2.  Tactical Hatchet | ID: tactical_hatchet | Rarity: Uncommon
+3.  Entrenching Shovel | ID: folding_shovel | Rarity: Uncommon
+4.  M9 Bayonet | ID: bayonet | Rarity: Rare
+5.  Titanium Crowbar | ID: crowbar | Rarity: Common
+6.  Gurkha Kukri / Khukuri | ID: kukri | Rarity: Epic
+7.  Kora Sword | ID: kora | Rarity: Legendary
+8.  Khunda Sword | ID: khunda | Rarity: Epic
+9.  Khadga Sword | ID: khadga | Rarity: Legendary
+10. Japanese Katana | ID: katana | Rarity: Legendary
+11. Wakizashi | ID: wakizashi | Rarity: Epic
+12. Japanese Tanto | ID: tanto | Rarity: Rare
+13. Chinese Dao Sword | ID: dao | Rarity: Epic
+14. Machete | ID: machete | Rarity: Uncommon
+15. Filipino Bolo | ID: bolo | Rarity: Rare
+
+============================================================ 9. GRENADES
+& THROWABLES — 3
+============================================================
+
+1.  M67 Frag Grenade | ID: frag_grenade | Rarity: Rare
+2.  M18 Smoke Screen | ID: smoke_grenade | Rarity: Uncommon
+3.  M84 Flashbang Stun | ID: flash_grenade | Rarity: Uncommon
+
+============================================================ 10. ROCKET
+LAUNCHERS — 6
+============================================================
+
+1.  RPG-7 Rocket Grenade | ID: rpg7 | Rarity: Epic
+2.  M72 LAW Launcher | ID: m72_law | Rarity: Rare
+3.  Carl Gustaf M4 Recoilless | ID: carl_gustaf | Rarity: Legendary
+4.  AT4 | ID: at4 | Rarity: Epic
+5.  RPG-26 | ID: rpg26 | Rarity: Rare
+6.  FGM-148 Javelin | ID: javelin | Rarity: Legendary
+
+============================================================ 11. GRENADE
+LAUNCHERS — 2
+============================================================
+
+1.  M79 Grenade Launcher | ID: m79 | Rarity: Rare
+2.  Milkor MGL | ID: milkor_mgl | Rarity: Legendary
+
+============================================================ FINAL
+INVENTORY SUMMARY
+============================================================
+
+Total weapons: 80 Total categories: 11
+
+Category totals: - Assault Rifles: 12 - Submachine Guns: 10 - Shotguns:
+6 - Sniper Rifles: 6 - DMRs: 6 - Light Machine Guns: 6 - Pistols: 8 -
+Melee Weapons: 15 - Grenades & Throwables: 3 - Rocket Launchers: 6 -
+Grenade Launchers: 2
+
+Rarity distribution across all 80 weapons: - Common: 10 - Uncommon: 18 -
+Rare: 25 - Epic: 17 - Legendary: 10
+
+Rarity distribution across the 43 proposed additions only: - Common: 2 -
+Uncommon: 10 - Rare: 13 - Epic: 13 - Legendary: 5
+
+Note: The rarity totals above count the assigned rarity labels in this
+document. The 43 additions are the proposed expansion; they should be
+treated as final only after approval.

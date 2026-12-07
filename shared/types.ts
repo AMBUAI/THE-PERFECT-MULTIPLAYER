@@ -70,11 +70,24 @@ export interface WeaponData {
 
 export type CamoPattern = 'woodland' | 'desert' | 'arctic' | 'urban' | 'black_ops';
 
+export type CosmeticCategory =
+  | 'upper'
+  | 'lower'
+  | 'backpack'
+  | 'gloves'
+  | 'boots'
+  | 'headwear'
+  | 'goggles'
+  | 'mask';
+
+export type CosmeticLoadout = Partial<Record<CosmeticCategory, string | null>>;
+
 export interface PlayerProfile {
   id: string;
   publicCode: string; // 15-digit unique ID
   nickname: string;
   outfit: CamoPattern;
+  cosmeticLoadout?: CosmeticLoadout;
   createdTime: number;
   recoveryKey?: string;
   sessionToken?: string;
@@ -118,6 +131,7 @@ export interface PlayerNetworkState {
   isBot: boolean;
   ready?: boolean;
   outfit: CamoPattern;
+  cosmeticLoadout?: CosmeticLoadout;
   health: number;
   x: number;
   y: number;

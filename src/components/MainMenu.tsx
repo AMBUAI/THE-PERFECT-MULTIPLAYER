@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { PlayerProfile, CamoPattern, MapId } from '../../shared/types.ts';
 import { ALL_MAP_IDS, MAPS_CATALOG } from '../../shared/maps.ts';
+import { countEquippedCosmetics, sanitizeCosmeticLoadout } from '../../shared/cosmetics.ts';
 import { soundEngine } from '../audio/SoundSystem.ts';
 import { getBackendHttpBase } from '../game/backendConfig.ts';
 import { preloadMatchAssets } from '../game/GameEngine.ts';
@@ -145,6 +146,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       : Math.round((profile.stats.totalKills / profile.stats.totalDeaths) * 100) / 100;
 
   const activeCamo = CAMO_META[profile.outfit] || CAMO_META.woodland;
+  const equippedCosmeticCount = countEquippedCosmetics(
+    sanitizeCosmeticLoadout(profile.cosmeticLoadout ?? null, !profile.cosmeticLoadout)
+  );
 
   const handleHeaderBack = () => {
     soundEngine.playUIClick();
@@ -377,7 +381,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                             className="w-3 h-3 rounded-sm border border-white/30 shrink-0 inline-block"
                             style={{ backgroundColor: activeCamo.swatch }}
                           />
-                          <span className="truncate">{activeCamo.label}</span>
+                          <span className="truncate">
+                            {activeCamo.label}
+                            {equippedCosmeticCount > 0 ? ` · ${equippedCosmeticCount}/8 Custom` : ' · Base Skin'}
+                          </span>
                         </div>
                       </div>
                     </div>

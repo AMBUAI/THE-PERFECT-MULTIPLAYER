@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { COSMETIC_CATALOG, CosmeticItemDef } from '../../shared/cosmetics.ts';
 import { getItemVisualMeta, getUserProvidedImage } from '../game/ItemIconRegistry.ts';
 import {
   getCachedItemThumbnail,
@@ -23,7 +24,239 @@ const SIZE_CLASSES: Record<NonNullable<ItemThumbnailProps['size']>, string> = {
   xl: 'w-24 h-24',
 };
 
+const CosmeticVectorArt: React.FC<{ item: CosmeticItemDef }> = ({ item }) => {
+  const { primary, secondary, accent, lens, emissive } = item.colors;
+  const stroke = accent || '#e2e8f0';
+
+  if (item.category === 'upper') {
+    const isVest = item.archetype.includes('vest') || item.archetype.includes('armor') || item.archetype === 'rig' || item.archetype === 'ghillie_top';
+    const isHoodie = item.archetype.includes('hoodie') || item.archetype === 'poncho';
+    const isApron = item.archetype === 'apron';
+    return (
+      <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+        {isHoodie && <path d="M24 10c0-3 16-3 16 0l3 7H21l3-7Z" fill={secondary} stroke={stroke} strokeWidth="1.6" />}
+        {isApron ? (
+          <path d="M22 14h20l3 40H19l3-40Z" fill={primary} stroke={stroke} strokeWidth="2" />
+        ) : (
+          <path
+            d="M19 15l7-4h12l7 4 9 11-7 7-4-4v25H21V29l-4 4-7-7 9-11Z"
+            fill={primary}
+            stroke={stroke}
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+        )}
+        {isVest ? (
+          <rect x="24" y="23" width="16" height="17" rx="2" fill={secondary} stroke={accent} strokeWidth="1.6" />
+        ) : (
+          <path d="M32 14v38" stroke={secondary} strokeWidth="2" />
+        )}
+        <rect x="26" y="27" width="12" height="4" rx="1" fill={accent} opacity="0.85" />
+      </svg>
+    );
+  }
+
+  if (item.category === 'lower') {
+    const isShorts = item.archetype.includes('shorts') || item.archetype === 'swim_trunks';
+    const isKilt = item.archetype === 'kilt';
+    return (
+      <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+        <rect x="19" y="10" width="26" height="6" rx="1.5" fill={secondary} stroke={stroke} strokeWidth="1.5" />
+        {isKilt ? (
+          <path d="M19 16h26l6 28H13l6-28Z" fill={primary} stroke={stroke} strokeWidth="2" strokeLinejoin="round" />
+        ) : isShorts ? (
+          <path d="M19 16h26l3 20H35l-3-9-3 9H16l3-20Z" fill={primary} stroke={stroke} strokeWidth="2" strokeLinejoin="round" />
+        ) : (
+          <path d="M19 16h26l3 38H36l-4-22-4 22H16l3-38Z" fill={primary} stroke={stroke} strokeWidth="2" strokeLinejoin="round" />
+        )}
+        <rect x="16" y="26" width="6" height="8" rx="1" fill={secondary} />
+        <rect x="42" y="26" width="6" height="8" rx="1" fill={secondary} />
+      </svg>
+    );
+  }
+
+  if (item.category === 'backpack') {
+    const isGuitar = item.archetype === 'guitar_case';
+    const isWings = item.archetype.includes('wings');
+    const isJetpack = item.archetype === 'jetpack';
+    if (isWings) {
+      return (
+        <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+          <path d="M31 28C22 14 9 14 7 24c4 10 12 18 24 14 12 4 20-4 24-14-2-10-15-10-24 4Z" fill={primary} stroke={stroke} strokeWidth="2" strokeLinejoin="round" />
+          <circle cx="32" cy="30" r="4" fill={accent} />
+        </svg>
+      );
+    }
+    if (isGuitar) {
+      return (
+        <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+          <path d="M27 9h10l1 16c6 3 8 10 5 17 2 7-3 14-11 14s-13-7-11-14c-3-7-1-14 5-17l1-16Z" fill={primary} stroke={stroke} strokeWidth="2" />
+          <rect x="29" y="13" width="6" height="22" rx="1" fill={secondary} />
+        </svg>
+      );
+    }
+    if (isJetpack) {
+      return (
+        <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+          <rect x="17" y="14" width="11" height="32" rx="5" fill={primary} stroke={stroke} strokeWidth="2" />
+          <rect x="36" y="14" width="11" height="32" rx="5" fill={primary} stroke={stroke} strokeWidth="2" />
+          <rect x="26" y="20" width="12" height="16" rx="2" fill={secondary} />
+          <path d="M20 46l2.5 8 2.5-8M39 46l2.5 8 2.5-8" stroke={emissive || '#38bdf8'} strokeWidth="2.5" strokeLinecap="round" />
+        </svg>
+      );
+    }
+    return (
+      <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+        <path d="M25 14a7 7 0 0 1 14 0" stroke={stroke} strokeWidth="2.5" strokeLinecap="round" />
+        <rect x="16" y="16" width="32" height="38" rx="7" fill={primary} stroke={stroke} strokeWidth="2.2" />
+        <rect x="21" y="26" width="22" height="17" rx="3" fill={secondary} stroke={accent} strokeWidth="1.5" />
+        <path d="M24 22h16" stroke={accent} strokeWidth="2.5" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (item.category === 'gloves') {
+    const isMitten = item.archetype === 'mittens' || item.archetype === 'oven_mitts' || item.archetype === 'boxing_gloves';
+    return (
+      <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+        {isMitten ? (
+          <path d="M21 26c0-9 5-14 12-14s12 5 12 14v21a4 4 0 0 1-4 4H25a4 4 0 0 1-4-4V26Zm0 10-6-5c-2-2 1-6 4-4l4 4" fill={primary} stroke={stroke} strokeWidth="2.2" strokeLinejoin="round" />
+        ) : (
+          <path d="M20 30V18a2.5 2.5 0 0 1 5 0v9h2V14a2.5 2.5 0 0 1 5 0v13h2V15a2.5 2.5 0 0 1 5 0v12h2V19a2.5 2.5 0 0 1 5 0v25a7 7 0 0 1-7 7H27a7 7 0 0 1-7-7V30Z" fill={primary} stroke={stroke} strokeWidth="2" strokeLinejoin="round" />
+        )}
+        <rect x="22" y="42" width="22" height="6" rx="2" fill={secondary} />
+      </svg>
+    );
+  }
+
+  if (item.category === 'boots') {
+    const isFin = item.archetype === 'flippers';
+    if (isFin) {
+      return (
+        <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+          <path d="M24 12h16l7 38-30 2 7-40Z" fill={primary} stroke={stroke} strokeWidth="2.2" strokeLinejoin="round" />
+          <rect x="26" y="14" width="12" height="12" rx="4" fill={secondary} />
+        </svg>
+      );
+    }
+    return (
+      <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+        <path d="M20 14h15v21l14 4a5 5 0 0 1 4 5v5H17V17a3 3 0 0 1 3-3Z" fill={primary} stroke={stroke} strokeWidth="2.2" strokeLinejoin="round" />
+        <rect x="17" y="47" width="36" height="5" rx="2" fill={secondary} stroke={accent} strokeWidth="1.2" />
+        <path d="M24 22h8M24 28h8" stroke={accent} strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (item.category === 'headwear') {
+    const isCrown = item.archetype === 'crown';
+    const isWizard = item.archetype === 'wizard_hat' || item.archetype === 'witch_hat' || item.archetype === 'party_hat';
+    const isCap = item.archetype.includes('cap') || item.archetype === 'visor_cap';
+    if (isCrown) {
+      return (
+        <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+          <path d="M12 46 10 20l13 11 9-16 9 16 13-11-2 26H12Z" fill={primary} stroke={stroke} strokeWidth="2.2" strokeLinejoin="round" />
+          <circle cx="32" cy="36" r="3" fill={secondary} />
+        </svg>
+      );
+    }
+    if (isWizard) {
+      return (
+        <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+          <path d="M32 8 18 42h28L32 8Z" fill={primary} stroke={stroke} strokeWidth="2" strokeLinejoin="round" />
+          <ellipse cx="32" cy="44" rx="22" ry="6" fill={secondary} stroke={stroke} strokeWidth="2" />
+        </svg>
+      );
+    }
+    if (isCap) {
+      return (
+        <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+          <path d="M14 36c0-11 8-18 18-18s18 7 18 18H14Z" fill={primary} stroke={stroke} strokeWidth="2.2" />
+          <path d="M32 36h22c2 0 3 3 0 4H30l2-4Z" fill={secondary} stroke={stroke} strokeWidth="1.8" />
+        </svg>
+      );
+    }
+    return (
+      <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+        <path d="M13 38c0-13 8-22 19-22s19 9 19 22v6H13v-6Z" fill={primary} stroke={stroke} strokeWidth="2.2" strokeLinejoin="round" />
+        <path d="M13 37h38" stroke={secondary} strokeWidth="3" />
+      </svg>
+    );
+  }
+
+  if (item.category === 'mask') {
+    const isOni = item.archetype === 'oni_mask' || item.archetype === 'samurai_mempo';
+    const isGas = item.archetype === 'cbrn_gas_mask' || item.archetype === 'bio_mask' || item.archetype === 'oxygen_mask';
+    const isSkull = item.archetype === 'skull_balaclava';
+    if (isOni) {
+      return (
+        <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+          <path d="M20 19l-5-10 9 5M44 19l5-10-9 5" stroke={accent} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M16 20c4-4 28-4 32 0l-3 24c-6 8-20 8-26 0l-3-24Z" fill={primary} stroke={stroke} strokeWidth="2.2" />
+          <path d="M22 39l3 5 3-4h8l3 4 3-5" stroke="#fef3c7" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="24" cy="29" r="3" fill={secondary} />
+          <circle cx="40" cy="29" r="3" fill={secondary} />
+        </svg>
+      );
+    }
+    if (isGas) {
+      return (
+        <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+          <path d="M16 18c4-5 28-5 32 0l-3 26c-6 7-20 7-26 0l-3-26Z" fill={primary} stroke={stroke} strokeWidth="2.2" />
+          <circle cx="24" cy="28" r="5" fill={lens || '#38bdf8'} stroke={accent} strokeWidth="1.8" />
+          <circle cx="40" cy="28" r="5" fill={lens || '#38bdf8'} stroke={accent} strokeWidth="1.8" />
+          <circle cx="32" cy="41" r="6" fill={secondary} stroke={accent} strokeWidth="2" />
+          <circle cx="15" cy="40" r="5" fill={secondary} stroke={accent} strokeWidth="1.8" />
+          <circle cx="49" cy="40" r="5" fill={secondary} stroke={accent} strokeWidth="1.8" />
+        </svg>
+      );
+    }
+    return (
+      <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+        <path d="M16 20c2-8 30-8 32 0v21c0 9-8 14-16 14s-16-5-16-14V20Z" fill={primary} stroke={stroke} strokeWidth="2.2" />
+        <rect x="20" y="23" width="24" height="7" rx="3.5" fill={secondary} stroke={accent} strokeWidth="1.4" />
+        {isSkull ? (
+          <path d="M23 39v6M27 38v8M32 38v8M37 38v8M41 39v6" stroke={accent} strokeWidth="2.4" strokeLinecap="round" />
+        ) : (
+          <rect x="24" y="38" width="16" height="8" rx="3" fill={secondary} stroke={accent} strokeWidth="1.5" />
+        )}
+      </svg>
+    );
+  }
+
+  // Goggles / Eyewear / Facewear
+  const isNvg = item.archetype.includes('nvg') || item.archetype.includes('thermal');
+  const isMask = item.archetype.includes('mask') || item.archetype.includes('gaiter');
+  if (isMask) {
+    return (
+      <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+        <path d="M14 26c6-3 30-3 36 0l-3 20c-6 6-24 6-30 0l-3-20Z" fill={primary} stroke={stroke} strokeWidth="2.2" strokeLinejoin="round" />
+        <circle cx="24" cy="36" r="4" fill={secondary} stroke={accent} strokeWidth="1.5" />
+        <circle cx="40" cy="36" r="4" fill={secondary} stroke={accent} strokeWidth="1.5" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
+      <rect x="9" y="23" width="20" height="16" rx={isNvg ? 8 : 4} fill={lens || secondary} stroke={primary} strokeWidth="3" />
+      <rect x="35" y="23" width="20" height="16" rx={isNvg ? 8 : 4} fill={lens || secondary} stroke={primary} strokeWidth="3" />
+      <path d="M29 29h6" stroke={accent} strokeWidth="3" strokeLinecap="round" />
+      {isNvg && (
+        <>
+          <circle cx="19" cy="31" r="4" fill={emissive || '#22d3ee'} />
+          <circle cx="45" cy="31" r="4" fill={emissive || '#22d3ee'} />
+        </>
+      )}
+    </svg>
+  );
+};
+
 const VectorItemArt: React.FC<{ itemId: string }> = ({ itemId }) => {
+  const cosmetic = COSMETIC_CATALOG[itemId];
+  if (cosmetic) {
+    return <CosmeticVectorArt item={cosmetic} />;
+  }
+
   const meta = getItemVisualMeta(itemId);
 
   if (itemId === 'keycard') {
@@ -185,10 +418,10 @@ const VectorItemArt: React.FC<{ itemId: string }> = ({ itemId }) => {
   }
 
   if (meta.slotCategory === 'melee') {
-    if (itemId === 'tactical_hatchet' || itemId === 'tomahawk' || itemId === 'tactical_axe') {
+    if (itemId === 'tactical_hatchet') {
       return (
         <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
-          <path d="M16 50 42 24" stroke={itemId === 'tactical_axe' ? '#475569' : '#92400e'} strokeWidth="5.5" strokeLinecap="round" />
+          <path d="M16 50 42 24" stroke="#92400e" strokeWidth="5.5" strokeLinecap="round" />
           <path d="M34 14h16l-2 16-14-4 0-12Z" fill="#cbd5e1" stroke="#f8fafc" strokeWidth="2" strokeLinejoin="round" />
         </svg>
       );
@@ -214,28 +447,34 @@ const VectorItemArt: React.FC<{ itemId: string }> = ({ itemId }) => {
         </svg>
       );
     }
-    if (itemId === 'katana' || itemId === 'wakizashi') {
+    if (itemId === 'katana' || itemId === 'wakizashi' || itemId === 'tanto') {
       return (
         <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
           <path d="M12 52 22 42" stroke="#991b1b" strokeWidth="5" strokeLinecap="round" />
           <path d="M20 38 26 44" stroke="#fbbf24" strokeWidth="3.5" strokeLinecap="round" />
-          <path d="M23 41Q40 26 53 11l-3 9Q39 33 26 43Z" fill="#e2e8f0" stroke="#f8fafc" strokeWidth="1.6" strokeLinejoin="round" />
+          <path
+            d={itemId === 'tanto' ? 'M23 41 44 20l-2 8-16 15Z' : 'M23 41Q40 26 53 11l-3 9Q39 33 26 43Z'}
+            fill="#e2e8f0"
+            stroke="#f8fafc"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
         </svg>
       );
     }
-    if (itemId === 'karambit') {
-      return (
-        <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
-          <circle cx="19" cy="44" r="5" stroke="#fbbf24" strokeWidth="3" />
-          <path d="M23 40c5-7 13-16 26-18-5 10-11 17-21 21Z" fill="#cbd5e1" stroke="#38bdf8" strokeWidth="2" strokeLinejoin="round" />
-        </svg>
-      );
-    }
-    if (itemId === 'kukri' || itemId === 'kora' || itemId === 'khadga' || itemId === 'machete') {
+    if (itemId === 'kukri' || itemId === 'kora' || itemId === 'khadga' || itemId === 'khunda' || itemId === 'dao' || itemId === 'machete' || itemId === 'bolo') {
+      const isBroad = itemId === 'dao' || itemId === 'khunda' || itemId === 'bolo';
       return (
         <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
           <path d="M14 50 24 40" stroke="#78350f" strokeWidth="5.5" strokeLinecap="round" />
-          <path d="M23 39c8-9 18-22 28-23-1 11-9 21-22 27Z" fill="#d6d3d1" stroke="#f5f5f4" strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M21 37 27 43" stroke="#fbbf24" strokeWidth="2.8" strokeLinecap="round" />
+          <path
+            d={isBroad ? 'M23 39c8-9 20-24 30-24 1 11-7 22-24 28Z' : 'M23 39c8-9 18-22 28-23-1 11-9 21-22 27Z'}
+            fill="#d6d3d1"
+            stroke="#f5f5f4"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
         </svg>
       );
     }
@@ -287,12 +526,17 @@ const VectorItemArt: React.FC<{ itemId: string }> = ({ itemId }) => {
   }
 
   if (cat === 'rocket_launcher') {
+    const isJavelin = itemId === 'javelin';
     return (
       <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
-        <rect x="9" y="27" width="42" height="10" rx="2" fill="#4d6b43" stroke="#d9f99d" strokeWidth="2" />
-        <path d="M51 25 60 32l-9 7V25Z" fill="#ef4444" stroke="#fecaca" strokeWidth="1.6" />
-        <rect x="23" y="37" width="5" height="9" fill="#a8a29e" />
-        <rect x="35" y="37" width="4" height="7" fill="#a8a29e" />
+        <rect x="9" y="26" width="42" height={isJavelin ? 13 : 10} rx="2" fill="#4d6b43" stroke="#d9f99d" strokeWidth="2" />
+        {isJavelin ? (
+          <rect x="20" y="19" width="14" height="7" rx="2" fill="#334155" stroke="#38bdf8" strokeWidth="1.5" />
+        ) : (
+          <path d="M51 25 60 32l-9 7V25Z" fill="#ef4444" stroke="#fecaca" strokeWidth="1.6" />
+        )}
+        <rect x="23" y="38" width="5" height="9" fill="#a8a29e" />
+        <rect x="35" y="38" width="4" height="7" fill="#a8a29e" />
       </svg>
     );
   }
@@ -325,10 +569,15 @@ const VectorItemArt: React.FC<{ itemId: string }> = ({ itemId }) => {
   }
 
   if (cat === 'lmg') {
+    const isDp28 = itemId === 'dp28';
     return (
       <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
         <path d="M8 33h11l3-4h33v5H36l-3 10H24l1-10H8v-1Z" fill="#9ca3af" stroke="#f8fafc" strokeWidth="1.8" strokeLinejoin="round" />
-        <rect x="26" y="35" width="11" height="11" rx="2" fill="#4d6b43" stroke="#bbf7d0" strokeWidth="1.5" />
+        {isDp28 ? (
+          <ellipse cx="32" cy="25" rx="11" ry="4" fill="#475569" stroke="#e2e8f0" strokeWidth="1.6" />
+        ) : (
+          <rect x="26" y="35" width="11" height="11" rx="2" fill="#4d6b43" stroke="#bbf7d0" strokeWidth="1.5" />
+        )}
       </svg>
     );
   }
@@ -336,6 +585,8 @@ const VectorItemArt: React.FC<{ itemId: string }> = ({ itemId }) => {
   if (cat === 'smg') {
     const isCompactGrip = itemId === 'uzi' || itemId === 'mac10' || itemId === 'mp7';
     const isP90 = itemId === 'p90';
+    const isBizon = itemId === 'pp19_bizon';
+    const isVector = itemId === 'kriss_vector';
     return (
       <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow" fill="none">
         <path
@@ -345,7 +596,13 @@ const VectorItemArt: React.FC<{ itemId: string }> = ({ itemId }) => {
           strokeWidth="1.8"
           strokeLinejoin="round"
         />
-        <rect x={isCompactGrip ? '26' : '30'} y="34" width="4" height="11" rx="1" fill="#38bdf8" />
+        {isBizon ? (
+          <rect x="30" y="34" width="15" height="5" rx="2" fill="#475569" stroke="#38bdf8" strokeWidth="1.4" />
+        ) : isVector ? (
+          <path d="M31 33h7l-2 15h-6Z" fill="#38bdf8" />
+        ) : (
+          <rect x={isCompactGrip ? '26' : '30'} y="34" width="4" height="11" rx="1" fill="#38bdf8" />
+        )}
       </svg>
     );
   }

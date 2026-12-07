@@ -14,11 +14,13 @@ import {
   MapId,
   PlayerInput,
   CamoPattern,
+  CosmeticLoadout,
   ThrowableType,
   ActiveTacticalZone,
   WeaponAttachmentId,
 } from '../../shared/types.ts';
 import { WEAPON_CATALOG, FOOD_CATALOG, STARTER_WEAPON_ID } from '../../shared/weapons.ts';
+import { DEFAULT_COSMETIC_LOADOUT, sanitizeCosmeticLoadout, serializeCosmeticLoadout } from '../../shared/cosmetics.ts';
 import { MAPS_CATALOG } from '../../shared/maps.ts';
 import { computeHorizontalMoveVector, getForwardVectorFromYaw } from '../../shared/movement.ts';
 import {
@@ -36,6 +38,11 @@ import { ProceduralTextures } from './ProceduralTextures.ts';
 import { WeaponRenderer } from './WeaponRenderer.ts';
 import { CharacterRenderer, OperatorCharacter } from './CharacterRenderer.ts';
 import { loadSoldierModelTemplate, setSoldierTextureAnisotropy } from './SoldierModelLoader.ts';
+import {
+  loadMilitaryBackpackTemplate,
+  loadSmallBackpackTemplate,
+  setCosmeticModelAnisotropy,
+} from './CosmeticModelLoader.ts';
 import {
   loadAmmoBoxLargeTemplate,
   loadAmmoDropBoxTemplate,
@@ -115,6 +122,8 @@ export function preloadMatchAssets(): Promise<void> {
   if (activePreloadPromise) return activePreloadPromise;
   activePreloadPromise = Promise.allSettled([
     loadSoldierModelTemplate(),
+    loadMilitaryBackpackTemplate(),
+    loadSmallBackpackTemplate(),
     ...Object.keys(GLB_WEAPON_CONFIGS).map((id) => loadGlbWeaponTemplate(id)),
     preloadAllPropModels(),
   ])
@@ -168,6 +177,8 @@ export class GameEngine {
   // View settings (FPP / TPP)
   public isThirdPerson: boolean = false;
   public localOutfit: CamoPattern = 'woodland';
+  public localCosmeticLoadout: CosmeticLoadout = { ...DEFAULT_COSMETIC_LOADOUT };
+  private localCosmeticKey: string = serializeCosmeticLoadout(DEFAULT_COSMETIC_LOADOUT);
   private currentTppRight: number = 0.62;
   private currentTppUp: number = 0.18;
   private currentTppDist: number = 2.65;
@@ -365,6 +376,8 @@ export class GameEngine {
       group: THREE.Group;
       char: OperatorCharacter;
       outfit: CamoPattern;
+      cosmeticLoadout?: CosmeticLoadout;
+      cosmeticKey: string;
       targetPos: THREE.Vector3;
       targetYaw: number;
       weaponId: string;
@@ -458,6 +471,7 @@ export class GameEngine {
     const maxAniso = this.isMobile ? Math.min(2, rawMaxAniso) : rawMaxAniso;
     ProceduralTextures.applyAnisotropy(maxAniso);
     setSoldierTextureAnisotropy(maxAniso);
+    setCosmeticModelAnisotropy(maxAniso);
     setPropTextureAnisotropy(maxAniso);
     setWeaponTextureAnisotropy(maxAniso);
     this.ensureCustomSoldierLoaded();
@@ -800,7 +814,7 @@ export class GameEngine {
       for (const [, peer] of this.otherPlayers.entries()) {
         if (!peer.char.isGltf) {
           const oldGroup = peer.group;
-          const char = CharacterRenderer.createCharacter(peer.outfit);
+          const char = CharacterRenderer.createCharacter(peer.outfit, peer.cosmeticLoadout);
           char.root.name = oldGroup.name;
           char.root.position.copy(oldGroup.position);
           char.root.rotation.copy(oldGroup.rotation);
@@ -833,6 +847,18 @@ export class GameEngine {
         }
       }
     });
+
+    const refreshBackpackCosmetics = (tpl: unknown) => {
+      if (!tpl || this.isDisposed || !this.scene) return;
+      if (this.localCharacter) {
+        CharacterRenderer.applyCosmetics(this.localCharacter, this.localOutfit, this.localCosmeticLoadout);
+      }
+      for (const [, peer] of this.otherPlayers.entries()) {
+        CharacterRenderer.applyCosmetics(peer.char, peer.outfit, peer.cosmeticLoadout);
+      }
+    };
+    loadMilitaryBackpackTemplate().then(refreshBackpackCosmetics);
+    loadSmallBackpackTemplate().then(refreshBackpackCosmetics);
   }
 
   private upgradeLoadedWeaponInstances(weaponId: string) {
@@ -1015,7 +1041,7 @@ export class GameEngine {
       }
       this.disposeCharacterTree(this.localCharacter.root);
     }
-    const char = CharacterRenderer.createCharacter(this.localOutfit);
+    const char = CharacterRenderer.createCharacter(this.localOutfit, this.localCosmeticLoadout);
     char.root.name = 'local_player_tpp';
     char.root.visible = false;
     this.localCharacter = char;
@@ -1035,12 +1061,26 @@ export class GameEngine {
     this.localCharacter.weaponMount.add(this.localCharWeapon);
   }
 
-  public setLocalOutfit(outfit: CamoPattern) {
-    if (this.localOutfit === outfit && this.localCharacter) return;
+  public setLocalOutfit(outfit: CamoPattern, cosmeticLoadout?: CosmeticLoadout | null) {
+    const cleanCosmetics = cosmeticLoadout !== undefined
+      ? sanitizeCosmeticLoadout(cosmeticLoadout, !cosmeticLoadout)
+      : this.localCosmeticLoadout;
+    const nextKey = serializeCosmeticLoadout(cleanCosmetics);
+    const outfitChanged = this.localOutfit !== outfit;
+    const cosmeticsChanged = nextKey !== this.localCosmeticKey;
+    if (!outfitChanged && !cosmeticsChanged && this.localCharacter) return;
+
     this.localOutfit = outfit;
+    this.localCosmeticLoadout = cleanCosmetics;
+    this.localCosmeticKey = nextKey;
+
     if (this.scene) {
-      this.buildLocalCharacter();
-      this.updateViewModelWeapon(this.currentWeaponId);
+      if (outfitChanged || !this.localCharacter) {
+        this.buildLocalCharacter();
+        this.updateViewModelWeapon(this.currentWeaponId);
+      } else {
+        CharacterRenderer.applyCosmetics(this.localCharacter, this.localOutfit, this.localCosmeticLoadout);
+      }
     }
   }
 
@@ -1210,8 +1250,10 @@ export class GameEngine {
         if (justRespawned) {
           this.applyLocalRespawnReset(p);
         }
-        if (p.outfit && p.outfit !== this.localOutfit) {
-          this.setLocalOutfit(p.outfit);
+        const nextOutfit = p.outfit || this.localOutfit;
+        const nextCosmeticKey = p.cosmeticLoadout ? serializeCosmeticLoadout(p.cosmeticLoadout) : this.localCosmeticKey;
+        if (nextOutfit !== this.localOutfit || (p.cosmeticLoadout && nextCosmeticKey !== this.localCosmeticKey)) {
+          this.setLocalOutfit(nextOutfit, p.cosmeticLoadout ?? this.localCosmeticLoadout);
         }
         if (justRespawned || performance.now() - this.lastSlotSwitchTime > 250) {
           const slotChanged = p.weaponSlot !== this.inputState.weaponSlot;
@@ -1264,7 +1306,9 @@ export class GameEngine {
 
       let peer = this.otherPlayers.get(p.id);
       if (!peer) {
-        const char = CharacterRenderer.createCharacter(p.outfit);
+        const peerCosmetics = sanitizeCosmeticLoadout(p.cosmeticLoadout ?? null, !p.cosmeticLoadout);
+        const peerCosmeticKey = serializeCosmeticLoadout(peerCosmetics);
+        const char = CharacterRenderer.createCharacter(p.outfit, peerCosmetics);
         const group = char.root;
         group.name = `player_${p.id}`;
 
@@ -1306,6 +1350,8 @@ export class GameEngine {
           group,
           char,
           outfit: p.outfit || 'woodland',
+          cosmeticLoadout: peerCosmetics,
+          cosmeticKey: peerCosmeticKey,
           targetPos: new THREE.Vector3(p.x, p.y, p.z),
           targetYaw: initCharYaw,
           weaponId: p.weaponId,
@@ -1342,6 +1388,16 @@ export class GameEngine {
         }
         peer.char.weaponMount.add(peer.flashMesh);
         if (peer.flashLight) peer.char.weaponMount.add(peer.flashLight);
+      }
+
+      if (p.cosmeticLoadout) {
+        const nextKey = serializeCosmeticLoadout(p.cosmeticLoadout);
+        if (nextKey !== peer.cosmeticKey || (p.outfit && p.outfit !== peer.outfit)) {
+          peer.outfit = p.outfit || peer.outfit;
+          peer.cosmeticLoadout = sanitizeCosmeticLoadout(p.cosmeticLoadout, false);
+          peer.cosmeticKey = nextKey;
+          CharacterRenderer.applyCosmetics(peer.char, peer.outfit, peer.cosmeticLoadout);
+        }
       }
 
       const wasHidden = !peer.group.visible;

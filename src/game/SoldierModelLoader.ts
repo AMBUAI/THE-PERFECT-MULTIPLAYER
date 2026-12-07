@@ -47,6 +47,38 @@ export interface SoldierRigBindings {
   rightForearm?: BoneAxisBinding;
   leftHand?: THREE.Object3D;
   rightHand?: THREE.Object3D;
+  leftFoot?: THREE.Object3D;
+  rightFoot?: THREE.Object3D;
+}
+
+export interface SoldierMeshGroups {
+  kitel: THREE.Mesh[];
+  plate: THREE.Mesh[];
+  pants: THREE.Mesh[];
+  gloves: THREE.Mesh[];
+  boots: THREE.Mesh[];
+  helmet: THREE.Mesh[];
+  helmetStrap: THREE.Mesh[];
+  sunglasses: THREE.Mesh[];
+  frontPouches: THREE.Mesh[];
+  backPouches: THREE.Mesh[];
+  legPouch: THREE.Mesh[];
+  headMasked: THREE.Mesh[];
+}
+
+export interface SoldierCosmeticMounts {
+  head: THREE.Group;
+  eyes: THREE.Group;
+  spineUpper: THREE.Group;
+  backpack: THREE.Group;
+  spine: THREE.Group;
+  hips: THREE.Group;
+  leftHand: THREE.Group;
+  rightHand: THREE.Group;
+  leftFoot: THREE.Group;
+  rightFoot: THREE.Group;
+  leftCalf: THREE.Group;
+  rightCalf: THREE.Group;
 }
 
 interface RetargetedClipEntry {
@@ -293,6 +325,15 @@ function configureCharacterMaterials(
           std.emissiveMap.anisotropy = maxAnisotropy;
         }
 
+        // Preserve baseline texture/PBR properties before camo tinting so cosmetics can cleanly swap or revert
+        mat.userData.__origMap = std.map || null;
+        mat.userData.__origRoughness = std.roughness;
+        mat.userData.__origMetalness = std.metalness;
+        mat.userData.__origOpacity = std.opacity;
+        mat.userData.__origTransparent = std.transparent;
+        mat.userData.__origEmissive = std.emissive ? std.emissive.clone() : new THREE.Color(0x000000);
+        mat.userData.__origEmissiveIntensity = std.emissiveIntensity;
+
         if (isGlass) {
           std.color.setHex(0x111820);
           std.transparent = true;
@@ -334,6 +375,10 @@ function configureCharacterMaterials(
             std.color.multiply(tintColor);
           }
         }
+        mat.userData.__baseCamoColor = std.color.clone();
+        mat.userData.__baseCamoRoughness = std.roughness;
+        mat.userData.__baseCamoMetalness = std.metalness;
+        mat.userData.__baseCamoEnvMapIntensity = std.envMapIntensity;
         std.needsUpdate = true;
       }
 
@@ -543,6 +588,151 @@ export interface InstantiatedGltfSoldier {
   jumpAction: THREE.AnimationAction | null;
   rig: SoldierRigBindings;
   materials: THREE.Material[];
+  meshGroups: SoldierMeshGroups;
+  cosmeticMounts: SoldierCosmeticMounts;
+}
+
+function measureMeshWorldBox(mesh: THREE.Mesh): THREE.Box3 {
+  const box = new THREE.Box3();
+  const skinned = mesh as THREE.SkinnedMesh;
+  if (skinned.isSkinnedMesh && skinned.geometry) {
+    skinned.skeleton?.update();
+    const posAttr = skinned.geometry.attributes.position;
+    if (posAttr) {
+      const v = new THREE.Vector3();
+      const step = Math.max(1, Math.floor(posAttr.count / 300));
+      for (let i = 0; i < posAttr.count; i += step) {
+        skinned.getVertexPosition(i, v);
+        v.applyMatrix4(skinned.matrixWorld);
+        box.expandByPoint(v);
+      }
+      return box;
+    }
+  }
+  box.setFromObject(mesh);
+  return box;
+}
+
+function classifySoldierMeshes(modelRoot: THREE.Object3D, rootInvMatrix?: THREE.Matrix4): SoldierMeshGroups {
+  const groups: SoldierMeshGroups = {
+    kitel: [],
+    plate: [],
+    pants: [],
+    gloves: [],
+    boots: [],
+    helmet: [],
+    helmetStrap: [],
+    sunglasses: [],
+    frontPouches: [],
+    backPouches: [],
+    legPouch: [],
+    headMasked: [],
+  };
+
+  const toRootCenter = (mesh: THREE.Mesh): THREE.Vector3 | null => {
+    const box = measureMeshWorldBox(mesh);
+    if (box.isEmpty()) return null;
+    if (rootInvMatrix) box.applyMatrix4(rootInvMatrix);
+    return box.getCenter(_vA);
+  };
+
+  modelRoot.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const meshName = (mesh.name || '').toLowerCase();
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const matName = mats.map((m) => (m?.name || '').toLowerCase()).join(' ');
+
+    if (matName.includes('kitel')) {
+      groups.kitel.push(mesh);
+    } else if (matName.includes('plate')) {
+      groups.plate.push(mesh);
+    } else if (matName.includes('pants')) {
+      groups.pants.push(mesh);
+    } else if (matName.includes('glove')) {
+      groups.gloves.push(mesh);
+    } else if (matName.includes('boot')) {
+      groups.boots.push(mesh);
+    } else if (matName.includes('helmet')) {
+      const center = toRootCenter(mesh);
+      if (center && center.y < 1.50) {
+        // Plane_008 sits at chest/neck height (~1.33-1.44m) despite sharing Mark_Helmet1 material;
+        // keep it with upper plate gear so it never drags the head mount down into the neck.
+        groups.plate.push(mesh);
+      } else {
+        groups.helmet.push(mesh);
+      }
+    } else if (matName.includes('sungluss') || matName.includes('glass')) {
+      groups.sunglasses.push(mesh);
+    } else if (matName.includes('headmask') || meshName.includes('headmask')) {
+      groups.headMasked.push(mesh);
+    } else if (matName.includes('pouch') || meshName.includes('retopo')) {
+      if (meshName.includes('015')) {
+        groups.helmetStrap.push(mesh);
+      } else if (meshName.includes('014.010') || meshName.includes('014_010') || meshName.includes('014.018') || meshName.includes('014_018')) {
+        groups.backPouches.push(mesh);
+      } else if (meshName.includes('014.013') || meshName.includes('014_013')) {
+        groups.legPouch.push(mesh);
+      } else {
+        const center = toRootCenter(mesh);
+        if (center) {
+          if (center.y > 1.54) {
+            groups.helmetStrap.push(mesh);
+          } else if (center.z < -0.05) {
+            groups.backPouches.push(mesh);
+          } else if (center.y < 0.94) {
+            groups.legPouch.push(mesh);
+          } else {
+            groups.frontPouches.push(mesh);
+          }
+        } else {
+          groups.frontPouches.push(mesh);
+        }
+      }
+    }
+  });
+
+  return groups;
+}
+
+function createMetricBoneMount(
+  name: string,
+  bone: THREE.Object3D | undefined,
+  rootWorldQuat: THREE.Quaternion,
+  fallbackParent: THREE.Object3D,
+  charSpaceOffset: THREE.Vector3
+): THREE.Group {
+  const mount = new THREE.Group();
+  mount.name = name;
+  if (bone) {
+    bone.getWorldScale(_scale);
+    const invScale = 1 / Math.max(0.0001, _scale.y);
+    mount.scale.setScalar(invScale);
+
+    bone.getWorldQuaternion(_qWorld);
+    const charToBone = _qWorld.clone().invert().multiply(rootWorldQuat);
+    mount.quaternion.copy(charToBone);
+
+    mount.position.copy(charSpaceOffset).applyQuaternion(charToBone).multiplyScalar(invScale);
+    bone.add(mount);
+  } else {
+    mount.position.copy(charSpaceOffset);
+    fallbackParent.add(mount);
+  }
+  return mount;
+}
+
+function computeGroupCenterInRootSpace(meshes: THREE.Mesh[], rootInvMatrix: THREE.Matrix4): THREE.Box3 | null {
+  if (meshes.length === 0) return null;
+  const total = new THREE.Box3();
+  for (const m of meshes) {
+    const b = measureMeshWorldBox(m);
+    if (!b.isEmpty()) {
+      b.applyMatrix4(rootInvMatrix);
+      total.union(b);
+    }
+  }
+  return total.isEmpty() ? null : total;
 }
 
 export function instantiateGltfSoldier(
@@ -589,6 +779,7 @@ export function instantiateGltfSoldier(
   root.updateMatrixWorld(true);
   const rootWorldQuat = new THREE.Quaternion();
   root.getWorldQuaternion(rootWorldQuat);
+  const rootInvMatrix = root.matrixWorld.clone().invert();
 
   const hipsBone = findBoneByKeywords(clonedScene, ['cc_base_hip', 'hips', 'pelvis']);
   const spineBone = findBoneByKeywords(clonedScene, ['cc_base_spine01', 'spine1', 'spine']);
@@ -604,6 +795,8 @@ export function instantiateGltfSoldier(
   const rightForearmBone = findBoneByKeywords(clonedScene, ['cc_base_r_forearm_077', 'cc_base_r_forearm', 'rightforearm']);
   const leftHandBone = findBoneByKeywords(clonedScene, ['cc_base_l_hand_055', 'cc_base_l_hand', 'lefthand']);
   const rightHandBone = findBoneByKeywords(clonedScene, ['cc_base_r_hand_081', 'cc_base_r_hand', 'righthand']);
+  const leftFootBone = findBoneByKeywords(clonedScene, ['cc_base_l_foot', 'leftfoot']);
+  const rightFootBone = findBoneByKeywords(clonedScene, ['cc_base_r_foot', 'rightfoot']);
 
   const rig: SoldierRigBindings = {
     hips: createBoneBinding(hipsBone, rootWorldQuat),
@@ -621,6 +814,89 @@ export function instantiateGltfSoldier(
     rightForearm: createBoneBinding(rightForearmBone, rootWorldQuat),
     leftHand: leftHandBone,
     rightHand: rightHandBone,
+    leftFoot: leftFootBone,
+    rightFoot: rightFootBone,
+  };
+
+  // Classify GLB meshes and measure exact anatomical anchors in meters at t=0
+  const meshGroups = classifySoldierMeshes(clonedScene, rootInvMatrix);
+  const boneInRootSpace = (b?: THREE.Object3D): THREE.Vector3 | null => {
+    if (!b) return null;
+    b.getWorldPosition(_vA);
+    return _vA.clone().applyMatrix4(rootInvMatrix);
+  };
+
+  const headBonePos = boneInRootSpace(headBone) || new THREE.Vector3(0, 1.56, 0);
+  const spineUpperPos = boneInRootSpace(spineUpperBone) || new THREE.Vector3(0, 1.28, 0);
+  const leftFootPos = boneInRootSpace(leftFootBone) || new THREE.Vector3(-0.12, 0.08, 0);
+  const rightFootPos = boneInRootSpace(rightFootBone) || new THREE.Vector3(0.12, 0.08, 0);
+
+  const headMaskedBox = computeGroupCenterInRootSpace(meshGroups.headMasked, rootInvMatrix);
+  const helmetBox = computeGroupCenterInRootSpace(meshGroups.helmet, rootInvMatrix);
+  const sunglassBox = computeGroupCenterInRootSpace(meshGroups.sunglasses, rootInvMatrix);
+
+  // Anchor caps/hats/helmets at the forehead hatband line (~9.5cm below top of skull, cleanly above eyes/sunglasses)
+  const skullTopY = headMaskedBox
+    ? headMaskedBox.max.y
+    : helmetBox
+      ? helmetBox.max.y - 0.02
+      : headBonePos.y + 0.23;
+  const minHatbandY = sunglassBox ? sunglassBox.max.y + 0.022 : headBonePos.y + 0.12;
+  const hatbandY = Math.max(minHatbandY, skullTopY - 0.095);
+
+  const headCenterX = helmetBox
+    ? helmetBox.getCenter(_vB).x
+    : headMaskedBox
+      ? headMaskedBox.getCenter(_vB).x
+      : headBonePos.x;
+  const headCenterZ = helmetBox
+    ? helmetBox.getCenter(_vB).z + 0.008
+    : headBonePos.z + 0.012;
+
+  const headCrownOffset = new THREE.Vector3(
+    headCenterX - headBonePos.x,
+    hatbandY - headBonePos.y,
+    headCenterZ - headBonePos.z
+  );
+
+  const eyeOffset = sunglassBox
+    ? new THREE.Vector3(
+        sunglassBox.getCenter(_vB).x - headBonePos.x,
+        sunglassBox.getCenter(_vB).y - headBonePos.y,
+        sunglassBox.getCenter(_vB).z - headBonePos.z
+      )
+    : new THREE.Vector3(0, 0.105, 0.092);
+
+  const plateBox = computeGroupCenterInRootSpace(meshGroups.plate, rootInvMatrix);
+  const backAnchorOffset = plateBox
+    ? new THREE.Vector3(
+        0,
+        plateBox.getCenter(_vB).y - spineUpperPos.y,
+        plateBox.min.z - spineUpperPos.z
+      )
+    : new THREE.Vector3(0, 0.02, -0.14);
+
+  const bootBox = computeGroupCenterInRootSpace(meshGroups.boots, rootInvMatrix);
+  const leftSoleOffset = bootBox
+    ? new THREE.Vector3(0, bootBox.min.y - leftFootPos.y, 0.045)
+    : new THREE.Vector3(0, -0.075, 0.045);
+  const rightSoleOffset = bootBox
+    ? new THREE.Vector3(0, bootBox.min.y - rightFootPos.y, 0.045)
+    : new THREE.Vector3(0, -0.075, 0.045);
+
+  const cosmeticMounts: SoldierCosmeticMounts = {
+    head: createMetricBoneMount('cosmetic_head', headBone, rootWorldQuat, bodyPivot, headCrownOffset),
+    eyes: createMetricBoneMount('cosmetic_eyes', headBone, rootWorldQuat, bodyPivot, eyeOffset),
+    spineUpper: createMetricBoneMount('cosmetic_spine_upper', spineUpperBone, rootWorldQuat, bodyPivot, new THREE.Vector3(0, 0, 0)),
+    backpack: createMetricBoneMount('cosmetic_backpack', spineUpperBone, rootWorldQuat, bodyPivot, backAnchorOffset),
+    spine: createMetricBoneMount('cosmetic_spine', spineBone, rootWorldQuat, bodyPivot, new THREE.Vector3(0, 0, 0)),
+    hips: createMetricBoneMount('cosmetic_hips', hipsBone, rootWorldQuat, bodyPivot, new THREE.Vector3(0, 0, 0)),
+    leftHand: createMetricBoneMount('cosmetic_l_hand', leftHandBone, rootWorldQuat, bodyPivot, new THREE.Vector3(0, -0.02, 0.03)),
+    rightHand: createMetricBoneMount('cosmetic_r_hand', rightHandBone, rootWorldQuat, bodyPivot, new THREE.Vector3(0, -0.02, 0.03)),
+    leftFoot: createMetricBoneMount('cosmetic_l_foot', leftFootBone, rootWorldQuat, bodyPivot, leftSoleOffset),
+    rightFoot: createMetricBoneMount('cosmetic_r_foot', rightFootBone, rootWorldQuat, bodyPivot, rightSoleOffset),
+    leftCalf: createMetricBoneMount('cosmetic_l_calf', leftCalfBone, rootWorldQuat, bodyPivot, new THREE.Vector3(0, 0, 0)),
+    rightCalf: createMetricBoneMount('cosmetic_r_calf', rightCalfBone, rootWorldQuat, bodyPivot, new THREE.Vector3(0, 0, 0)),
   };
 
   // Create weaponMount attached cleanly to rightHand bone (compensated for bone world scale)
@@ -661,5 +937,7 @@ export function instantiateGltfSoldier(
     jumpAction,
     rig,
     materials,
+    meshGroups,
+    cosmeticMounts,
   };
 }

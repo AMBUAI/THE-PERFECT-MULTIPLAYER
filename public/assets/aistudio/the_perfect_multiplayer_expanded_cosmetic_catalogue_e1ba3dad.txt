@@ -1,0 +1,398 @@
+THE PERFECT MULTIPLAYER
+EXPANDED MODULAR SOLDIER COSMETIC CATALOGUE
+
+This is an expanded catalogue of individual wearable cosmetic items.
+Items are grouped by independently customizable equipment category.
+The list is intentionally open-ended; there is no fixed total item count.
+
+DESIGN AND IMPLEMENTATION NOTES
+- These are individual items, not complete character skins.
+- Keep the existing soldier model, rig, animations and game identity.
+- Fit each item to the correct body attachment or clothing region.
+- The scuba outfit is represented by separate wetsuit top, wetsuit bottoms, diving hood, mask, gloves, boots/fins and air-tank backpack so pieces can be mixed independently.
+- Fun, novelty and non-military cosmetics (birthday, chef, pirate, animal, party, sports, workwear and fantasy items) are intentional.
+- Keep cosmetics visual-only; do not grant combat advantages.
+- Do not use one generic mesh with only a changed name or thumbnail to pretend items are distinct.
+- Reuse suitable existing assets, and create or source additional assets where needed.
+
+UPPER SECTION
+- Classic Combat Shirt
+- Tactical Field Jacket
+- Plate Carrier Vest
+- Lightweight Assault Vest
+- Heavy Armoured Vest
+- Woodland Camouflage Jacket
+- Desert Combat Shirt
+- Arctic Insulated Jacket
+- Urban Tactical Hoodie
+- Sleeveless Combat Top
+- Long-Sleeve Military Shirt
+- Reinforced Breacher Jacket
+- Reconnaissance Smock
+- Ghillie Shoulder Wrap
+- Padded Bomber Jacket
+- Medic's Field Jacket
+- Tactical Chest Rig
+- Waterproof Patrol Shell
+- Rolled-Sleeve Combat Shirt
+- Heavy Utility Coat
+- Scuba Diving Wetsuit Top
+- Full-Zip Diving Suit Jacket
+- Bright Lifeguard Shirt
+- Chef's Double-Breasted Jacket
+- White Lab Coat
+- Firefighter Protective Jacket
+- Construction Safety Vest
+- Police Tactical Shirt
+- Prison Guard Shirt
+- Pilot Flight Jacket
+- Racing Suit Top
+- Motorcycle Protective Jacket
+- Winter Puffer Jacket
+- Raincoat
+- Poncho
+- Hawaiian Shirt
+- Denim Jacket
+- Leather Biker Jacket
+-  varsity Letterman Jacket
+- Striped Sailor Shirt
+- Tuxedo Jacket
+- Formal Suit Jacket
+- Retro Tracksuit Top
+- Neon Sports Jersey
+- Camouflage Poncho
+- Festival Vest
+- Apron
+- Chef's Apron
+- Beach Shirt
+- Oversized Graphic T-Shirt
+
+LOWER SECTION
+- Standard Combat Trousers
+- Reinforced Tactical Pants
+- Cargo Field Trousers
+- Lightweight Recon Pants
+- Heavy Knee-Pad Trousers
+- Woodland Camouflage Trousers
+- Desert Combat Trousers
+- Arctic Insulated Trousers
+- Urban Patrol Pants
+- Ghillie Combat Trousers
+- Waterproof Field Pants
+- Mechanic's Utility Trousers
+- Slim-Fit Tactical Trousers
+- Padded Assault Trousers
+- Paratrooper Combat Pants
+- Scuba Diving Wetsuit Bottoms
+- Diving Suit Leggings
+- Lifeguard Shorts
+- Chef's Work Trousers
+- Firefighter Protective Trousers
+- Construction Work Pants
+- Police Uniform Trousers
+- Pilot Flight Suit Trousers
+- Racing Suit Bottoms
+- Motorcycle Riding Pants
+- Snow Pants
+- Rainproof Overtrousers
+- Denim Jeans
+- Distressed Jeans
+- Cargo Shorts
+- Athletic Shorts
+- Track Pants
+- Tracksuit Bottoms
+- Beach Shorts
+- Board Shorts
+- Sailor Trousers
+- Formal Suit Trousers
+- Checked Pajama Pants
+- Striped Trousers
+- Clown Trousers
+- Traditional Harem Pants
+- Utility Kilt
+- Camouflage Shorts
+- Knee-Length Workwear
+- Ghillie Leg Wraps
+- Thermal Base-Layer Pants
+
+BACKPACKS
+- Compact Daypack
+- Standard Assault Backpack
+- Large Rucksack
+- MOLLE Tactical Pack
+- Radio Operator Backpack
+- Medic Backpack
+- Hydration Pack
+- Ammunition Carrier Pack
+- Recon Slimline Pack
+- Heavy Expedition Pack
+- Waterproof Roll-Top Pack
+- Paratrooper Jump Pack
+- Utility Frame Backpack
+- Compact Survival Pack
+- Breacher Equipment Pack
+- Scuba Air-Tank Backpack
+- Twin Diving Cylinder Set
+- Beach Cooler Backpack
+- Chef's Ingredient Pack
+- Toolbox Backpack
+- Firefighter Rescue Pack
+- Pilot Flight Pack
+- Camera Gear Backpack
+- School Backpack
+- Canvas Bookbag
+- Drawstring Gym Bag
+- Sports Duffel Bag
+- Hiking Pack
+- Roller Travel Pack
+- Hard-Shell Tech Backpack
+- Futuristic LED Backpack
+- Rocket Pack Costume
+- Jetpack Costume
+- Parachute Pack
+- Sleeping-Bag Roll Pack
+- Fishing Gear Pack
+- Picnic Basket Backpack
+- Delivery Backpack
+- Pizza Delivery Box
+- Stuffed Animal Backpack
+- Miniature Pet Carrier
+- Treasure Chest Backpack
+- Guitar Gig Bag
+- Skateboard Carrier Pack
+- Emergency Supply Pack
+
+GLOVES
+- Standard Tactical Gloves
+- Fingerless Combat Gloves
+- Reinforced Knuckle Gloves
+- Heavy-Duty Assault Gloves
+- Lightweight Recon Gloves
+- Padded Mechanic Gloves
+- Leather Patrol Gloves
+- Waterproof Cold-Weather Gloves
+- Fire-Resistant Gloves
+- Full-Finger Shooting Gloves
+- Wrist-Support Combat Gloves
+- Camouflage Field Gloves
+- Scuba Diving Neoprene Gloves
+- Thick Diving Gloves
+- Chef's Oven Mitts
+- White Chef's Gloves
+- Rubber Cleaning Gloves
+- Firefighter Gauntlets
+- Construction Work Gloves
+- Boxing Gloves
+- MMA Training Gloves
+- Gardening Gloves
+- Winter Mittens
+- Knitted Wool Gloves
+- Fingerless Wool Mitts
+- Leather Driving Gloves
+- Motorcycle Racing Gloves
+- Goalkeeper Gloves
+- Baseball Batting Gloves
+- Bright Party Gloves
+- Oversized Cartoon Gloves
+- Shiny Sequin Gloves
+- Robot Mechanical Gloves
+- Futuristic Light-Up Gloves
+- Clown Gloves
+- Rubber Dishwashing Gloves
+
+BOOTS & FOOTWEAR
+- Standard Combat Boots
+- Lightweight Tactical Boots
+- Heavy Assault Boots
+- Desert Patrol Boots
+- Arctic Insulated Boots
+- Jungle Combat Boots
+- Waterproof Field Boots
+- Reinforced Ankle Boots
+- High-Leg Paratrooper Boots
+- Stealth Operations Boots
+- Mountain Trekking Boots
+- Armoured-Toe Utility Boots
+- Scuba Diving Fins
+- Neoprene Diving Boots
+- Beach Sandals
+- Flip-Flops
+- Rubber Rain Boots
+- Firefighter Boots
+- Construction Safety Boots
+- Chef's Non-Slip Shoes
+- Classic Sneakers
+- High-Top Sneakers
+- Running Shoes
+- Basketball Shoes
+- Skate Shoes
+- Canvas Slip-Ons
+- Leather Dress Shoes
+- Polished Parade Shoes
+- Cowboy Boots
+- Motorcycle Boots
+- Snow Boots
+- Clown Shoes
+- Oversized Cartoon Shoes
+- Futuristic LED Sneakers
+- Roller Skates
+- Ice Skates
+- Wellington Boots
+- Hiking Sandals
+- Traditional Wooden Clogs
+
+CAPS, HATS & HELMETS
+- Standard Military Cap
+- Tactical Baseball Cap
+- Boonie Hat
+- Black Knit Beanie
+- Military Beret
+- MICH-Style Combat Helmet
+- FAST-Style Tactical Helmet
+- PASGT-Style Military Helmet
+- High-Cut Tactical Helmet
+- Camouflage Patrol Cap
+- Shemagh-Wrapped Headwear
+- Cold-Weather Ushanka
+- Wide-Brim Field Hat
+- Helmet with Side Rails
+- Birthday Party Cone Hat
+- Birthday Crown Hat
+- Jester Hat
+- Clown Wig and Hat
+- Chef's Toque
+- White Chef's Hat
+- Pirate Tricorn Hat
+- Pirate Bandana
+- Cowboy Hat
+- Sheriff Hat
+- Ranger Hat
+- Safari Explorer Hat
+- Pith Helmet
+- Fisherman's Bucket Hat
+- Classic Bucket Hat
+- Straw Sun Hat
+- Floppy Beach Hat
+- Lifeguard Cap
+- Sailor Hat
+- Captain's Hat
+- Admiral's Cap
+- Pilot Aviator Cap
+- Flight Helmet
+- Astronaut Helmet
+- Space Suit Helmet
+- Diving Mask and Hood
+- Scuba Diving Hood
+- Firefighter Helmet
+- Police Officer Cap
+- SWAT Helmet
+- Construction Hard Hat
+- Yellow Safety Helmet
+- Mining Helmet with Lamp
+- Motorcycle Full-Face Helmet
+- Motorcycle Open-Face Helmet
+- Racing Helmet
+- American Football Helmet
+- Baseball Cap
+- Snapback Cap
+- Trucker Cap
+- Flat Cap
+- Newsboy Cap
+- Fedora
+- Bowler Hat
+- Top Hat
+- Wizard Hat
+- Witch Hat
+- Santa Hat
+- Elf Hat
+- Reindeer Antler Headband
+- Crown
+- Royal King Crown
+- Queen Tiara
+- Golden Party Crown
+- Flower Crown
+- Flower Garland
+- Animal-Ear Headband
+- Cat-Ear Hood
+- Bunny-Ear Headband
+- Bear-Ear Hat
+- Frog Hat
+- Dinosaur Hood
+- Shark Hood
+- Duck Hat
+- Panda Hat
+- Crocodile Hat
+- Unicorn Hood
+- Dragon Helmet
+- Viking Helmet
+- Samurai Kabuto Helmet
+- Knight Helmet
+- Gladiator Helmet
+- Roman Centurion Helmet
+- Ancient Egyptian Headdress
+- Turban
+- Keffiyeh Head Wrap
+- Bandana
+- Pirate Skull Bandana
+- Neon Rave Cap
+- LED Cyberpunk Helmet
+- Retro Gaming Headset
+- Winter Trapper Hat
+- Pom-Pom Beanie
+- Earflap Hat
+- Rain Hat
+- Gardener's Sun Hat
+- Graduation Cap
+- Party Top Hat
+
+GOGGLES, GLASSES & FACEWEAR
+- Clear Tactical Goggles
+- Smoke-Lens Protective Goggles
+- Amber-Lens Shooting Glasses
+- Mirrored-Lens Sport Goggles
+- Black Tactical Sunglasses
+- Desert Dust Goggles
+- Arctic Snow Goggles
+- Full-Seal Combat Goggles
+- Flip-Up Night-Vision Goggles
+- Dual-Tube Night-Vision Goggles
+- Recon Wraparound Eyewear
+- Low-Profile Ballistic Glasses
+- Scuba Diving Mask
+- Full-Face Diving Mask
+- Snorkel Mask
+- Swimming Goggles
+- Chef's Protective Glasses
+- Welding Goggles
+- Aviator Sunglasses
+- Round Vintage Glasses
+- Square Nerd Glasses
+- Thick-Rimmed Glasses
+- Monocle
+- Steampunk Goggles
+- Rainbow-Lens Glasses
+- Heart-Shaped Sunglasses
+- Star-Shaped Sunglasses
+- Oversized Party Glasses
+- Pixel-Shaped Novelty Glasses
+- 3D Movie Glasses
+- Futuristic HUD Visor
+- Neon Cyber Visor
+- Motorcycle Visor
+- Racing Helmet Visor
+- Clear Face Shield
+- Tinted Face Shield
+- Dust Mask
+- Tactical Half-Face Mask
+- Cloth Bandana Face Cover
+- Medical Face Mask
+- Respirator Mask
+- Gas Mask
+- Skull-Print Face Mask
+- Winter Neck Gaiter
+- Ski Mask
+- Clown Nose
+- Oversized Fake Mustache
+- Novelty Party Eye Mask
+
+TOTAL LISTED ITEMS: 366

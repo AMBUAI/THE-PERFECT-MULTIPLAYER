@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { WEAPON_CATALOG } from '../../shared/weapons.ts';
+import { COSMETIC_CATALOG } from '../../shared/cosmetics.ts';
+import { buildCosmeticThumbnailMesh } from './CosmeticMeshFactory.ts';
 import {
   createAmmoDropBoxInstance,
   createKeycardInstance,
@@ -12,6 +14,12 @@ import {
 } from './PropModelLoader.ts';
 import { WeaponRenderer } from './WeaponRenderer.ts';
 import { loadGlbWeaponTemplate } from './WeaponModelLoader.ts';
+import {
+  isMilitaryBackpackArchetype,
+  isSmallBackpackItem,
+  loadMilitaryBackpackTemplate,
+  loadSmallBackpackTemplate,
+} from './CosmeticModelLoader.ts';
 import {
   getWebGLCapabilities,
   isRendererContextHealthy,
@@ -107,7 +115,7 @@ export function getCachedItemThumbnail(itemId: string): string | null {
 }
 
 function isRenderable3DItem(itemId: string): boolean {
-  if (WEAPON_CATALOG[itemId]) return true;
+  if (WEAPON_CATALOG[itemId] || COSMETIC_CATALOG[itemId]) return true;
   return itemId === 'medkit' || itemId === 'ammo_box' || itemId === 'keycard' || itemId === 'mre_ration';
 }
 
@@ -192,6 +200,18 @@ async function buildPreviewMesh(itemId: string): Promise<THREE.Object3D | null> 
       mesh.rotation.set(0.1, Math.PI * 0.44, 0.14);
     }
     return mesh;
+  }
+
+  const cosmetic = COSMETIC_CATALOG[itemId];
+  if (cosmetic) {
+    if (cosmetic.category === 'backpack') {
+      if (isMilitaryBackpackArchetype(cosmetic.archetype)) {
+        await loadMilitaryBackpackTemplate();
+      } else if (isSmallBackpackItem(cosmetic)) {
+        await loadSmallBackpackTemplate();
+      }
+    }
+    return buildCosmeticThumbnailMesh(cosmetic);
   }
 
   return null;

@@ -1,5 +1,6 @@
 import { LootRarity, WeaponCategory } from '../../shared/types.ts';
 import { FOOD_CATALOG, WEAPON_CATALOG } from '../../shared/weapons.ts';
+import { COSMETIC_CATALOG, COSMETIC_CATEGORIES } from '../../shared/cosmetics.ts';
 
 export type BackpackSlotCategory =
   | 'gun'
@@ -9,7 +10,8 @@ export type BackpackSlotCategory =
   | 'food'
   | 'card'
   | 'cipher'
-  | 'ammo';
+  | 'ammo'
+  | 'cosmetic';
 
 export type ModelRenderSource = 'glb' | 'procedural_3d' | 'custom_image' | 'svg_icon';
 
@@ -171,6 +173,23 @@ export function getItemVisualMeta(itemId: string): ItemVisualMeta {
       speedBoostSeconds: food.speedBoostSeconds,
       description: food.description,
       suggestedImagePath: getSuggestedImagePath(food.id),
+    };
+  }
+
+  const cosmetic = COSMETIC_CATALOG[itemId];
+  if (cosmetic) {
+    const catMeta = COSMETIC_CATEGORIES.find((c) => c.id === cosmetic.category);
+    return {
+      id: cosmetic.id,
+      name: cosmetic.name,
+      shortName: cosmetic.name.slice(0, 8).toUpperCase(),
+      slotCategory: 'cosmetic',
+      categoryLabel: catMeta?.label || 'Operator Cosmetic',
+      rarity: cosmetic.rarity,
+      accentColor: cosmetic.colors.accent || cosmetic.colors.primary,
+      modelSource: customPath ? 'custom_image' : 'procedural_3d',
+      description: cosmetic.description,
+      suggestedImagePath: getSuggestedImagePath(cosmetic.id),
     };
   }
 

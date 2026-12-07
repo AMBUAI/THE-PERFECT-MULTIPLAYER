@@ -2,7 +2,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { CamoPattern, PlayerProfile } from '../shared/types.ts';
+import { CamoPattern, CosmeticLoadout, PlayerProfile } from '../shared/types.ts';
+import { sanitizeCosmeticLoadout } from '../shared/cosmetics.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -20,6 +21,7 @@ export interface StoredPlayerRecord {
   publicCode: string;
   nickname: string;
   outfit: CamoPattern;
+  cosmeticLoadout?: CosmeticLoadout;
   lastSeen: number;
   createdTime: number;
   stats: StoredPlayerStats;
@@ -220,6 +222,7 @@ export class PersistenceStore {
         publicCode: cleanProfile.publicCode,
         nickname: cleanProfile.nickname,
         outfit: cleanProfile.outfit,
+        cosmeticLoadout: sanitizeCosmeticLoadout(cleanProfile.cosmeticLoadout, !cleanProfile.cosmeticLoadout),
         lastSeen: now,
         createdTime: cleanProfile.createdTime || now,
         stats: {
@@ -252,6 +255,9 @@ export class PersistenceStore {
 
     existing.nickname = cleanProfile.nickname || existing.nickname;
     existing.outfit = cleanProfile.outfit || existing.outfit;
+    if (cleanProfile.cosmeticLoadout !== undefined) {
+      existing.cosmeticLoadout = sanitizeCosmeticLoadout(cleanProfile.cosmeticLoadout, false);
+    }
     existing.lastSeen = now;
     if (options?.allowStatUpdate && tokenValid) {
       existing.stats = {

@@ -30,7 +30,7 @@ import { LiveScoreboardOverlay } from './components/LiveScoreboardOverlay.tsx';
 import { BackpackModal, BackpackFocusCategory } from './components/BackpackModal.tsx';
 import { HudEditorModal } from './components/HudEditorModal.tsx';
 import { HelpModal } from './components/HelpModal.tsx';
-import { OfflineIndicator } from './components/PWAControls.tsx';
+import { OfflineIndicator } from './components/FullscreenButton.tsx';
 import { soundEngine } from './audio/SoundSystem.ts';
 import { getBackendHttpBase } from './game/backendConfig.ts';
 import { loadSoldierModelTemplate } from './game/SoldierModelLoader.ts';
@@ -238,7 +238,7 @@ export default function App() {
     loadPicnicBasketTemplate();
   }, []);
 
-  // Compulsory Fullscreen + Landscape Lock on User's First Tap (Mobile / Touch PWA)
+  // Compulsory Fullscreen + Landscape Lock on User's First Tap (Mobile / Touch Browser)
   const requestFullscreenLandscape = () => {
     try {
       const rootEl = document.documentElement;

@@ -25,7 +25,7 @@ import { countEquippedCosmetics, sanitizeCosmeticLoadout } from '../../shared/co
 import { soundEngine } from '../audio/SoundSystem.ts';
 import { getBackendHttpBase } from '../game/backendConfig.ts';
 import { preloadMatchAssets } from '../game/GameEngine.ts';
-import { PWAInstallButton } from './PWAControls.tsx';
+import { FullscreenButton } from './FullscreenButton.tsx';
 import { LandscapeFitContainer } from './LandscapeFitContainer.tsx';
 import { MapPreviewThumbnail } from './MapPreviewThumbnail.tsx';
 
@@ -252,9 +252,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               </div>
             </div>
 
-            {/* Right Controls: PWA Install, Profile & Settings */}
+            {/* Right Controls: Fullscreen, Profile & Settings */}
             <div className="flex items-center gap-2.5 shrink-0">
-              <PWAInstallButton />
+              <FullscreenButton />
 
               <button
                 type="button"
@@ -469,8 +469,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
               {/* Clean Quiet Footer Text Only (ZERO BUTTONS IN DOWN BAR) */}
               <footer className="flex items-center justify-between gap-3 border-t border-white/10 pt-1.5 text-[11px] font-mono text-neutral-500 shrink-0">
-                <span>Thumbstick or WASD Move · Touch or Mouse Aim · Hold ADS Scope · Vault-07 Interact</span>
-                <span>Standard Issue: M4A1 5.56 · G17 9mm</span>
+                <span className="truncate">Thumbstick or WASD Move · Touch or Mouse Aim · Hold ADS Scope · Vault-07 Interact</span>
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <span className="hidden lg:inline">Standard Issue: M4A1 5.56 · G17 9mm</span>
+                  <span aria-hidden="true" className="hidden lg:inline text-neutral-700">|</span>
+                  <span className="text-amber-400/90 font-bold tracking-wider uppercase">
+                    Developed by PRAKALP STUDIOS
+                  </span>
+                </div>
               </footer>
             </>
           )}

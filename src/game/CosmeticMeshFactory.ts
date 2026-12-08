@@ -2,9 +2,15 @@ import * as THREE from 'three';
 import type { CosmeticItemDef } from '../../shared/cosmetics.ts';
 import { ProceduralTextures } from './ProceduralTextures.ts';
 import {
+  createDuffelBackpackInstance,
+  createFuturisticWingsBackpackInstance,
   createMilitaryBackpackInstance,
+  createPicnicBasketInstance,
   createSmallBackpackInstance,
+  isDuffelBackpackItem,
+  isFuturisticWingsBackpackItem,
   isMilitaryBackpackArchetype,
+  isPicnicBasketBackpackItem,
   isSmallBackpackItem,
 } from './CosmeticModelLoader.ts';
 
@@ -526,6 +532,36 @@ export function buildBackpackCosmeticGroup(item: CosmeticItemDef): THREE.Group {
         g.add(handle);
       }
 
+      tagShadow(g, true);
+      return g;
+    }
+  }
+
+  // Use the real 3D sports duffel bag GLB for duffel_bag items
+  if (isDuffelBackpackItem(item)) {
+    const duffelGlb = createDuffelBackpackInstance(item);
+    if (duffelGlb) {
+      g.add(duffelGlb);
+      tagShadow(g, true);
+      return g;
+    }
+  }
+
+  // Use the real 3D futuristic flying backpack with digital wings GLB for LED & futuristic packs
+  if (isFuturisticWingsBackpackItem(item)) {
+    const futuristicGlb = createFuturisticWingsBackpackInstance(item);
+    if (futuristicGlb) {
+      g.add(futuristicGlb);
+      tagShadow(g, true);
+      return g;
+    }
+  }
+
+  // Use the real 3D woven picnic basket GLB for Picnic Basket Backpack
+  if (isPicnicBasketBackpackItem(item)) {
+    const picnicGlb = createPicnicBasketInstance(item);
+    if (picnicGlb) {
+      g.add(picnicGlb);
       tagShadow(g, true);
       return g;
     }

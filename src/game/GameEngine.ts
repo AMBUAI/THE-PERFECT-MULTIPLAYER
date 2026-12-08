@@ -39,7 +39,10 @@ import { WeaponRenderer } from './WeaponRenderer.ts';
 import { CharacterRenderer, OperatorCharacter } from './CharacterRenderer.ts';
 import { loadSoldierModelTemplate, setSoldierTextureAnisotropy } from './SoldierModelLoader.ts';
 import {
+  loadDuffelBackpackTemplate,
+  loadFuturisticWingsBackpackTemplate,
   loadMilitaryBackpackTemplate,
+  loadPicnicBasketTemplate,
   loadSmallBackpackTemplate,
   setCosmeticModelAnisotropy,
 } from './CosmeticModelLoader.ts';
@@ -124,6 +127,9 @@ export function preloadMatchAssets(): Promise<void> {
     loadSoldierModelTemplate(),
     loadMilitaryBackpackTemplate(),
     loadSmallBackpackTemplate(),
+    loadDuffelBackpackTemplate(),
+    loadFuturisticWingsBackpackTemplate(),
+    loadPicnicBasketTemplate(),
     ...Object.keys(GLB_WEAPON_CONFIGS).map((id) => loadGlbWeaponTemplate(id)),
     preloadAllPropModels(),
   ])
@@ -859,6 +865,9 @@ export class GameEngine {
     };
     loadMilitaryBackpackTemplate().then(refreshBackpackCosmetics);
     loadSmallBackpackTemplate().then(refreshBackpackCosmetics);
+    loadDuffelBackpackTemplate().then(refreshBackpackCosmetics);
+    loadFuturisticWingsBackpackTemplate().then(refreshBackpackCosmetics);
+    loadPicnicBasketTemplate().then(refreshBackpackCosmetics);
   }
 
   private upgradeLoadedWeaponInstances(weaponId: string) {

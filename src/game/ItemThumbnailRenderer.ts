@@ -15,9 +15,15 @@ import {
 import { WeaponRenderer } from './WeaponRenderer.ts';
 import { loadGlbWeaponTemplate } from './WeaponModelLoader.ts';
 import {
+  isDuffelBackpackItem,
+  isFuturisticWingsBackpackItem,
   isMilitaryBackpackArchetype,
+  isPicnicBasketBackpackItem,
   isSmallBackpackItem,
+  loadDuffelBackpackTemplate,
+  loadFuturisticWingsBackpackTemplate,
   loadMilitaryBackpackTemplate,
+  loadPicnicBasketTemplate,
   loadSmallBackpackTemplate,
 } from './CosmeticModelLoader.ts';
 import {
@@ -209,6 +215,12 @@ async function buildPreviewMesh(itemId: string): Promise<THREE.Object3D | null> 
         await loadMilitaryBackpackTemplate();
       } else if (isSmallBackpackItem(cosmetic)) {
         await loadSmallBackpackTemplate();
+      } else if (isDuffelBackpackItem(cosmetic)) {
+        await loadDuffelBackpackTemplate();
+      } else if (isFuturisticWingsBackpackItem(cosmetic)) {
+        await loadFuturisticWingsBackpackTemplate();
+      } else if (isPicnicBasketBackpackItem(cosmetic)) {
+        await loadPicnicBasketTemplate();
       }
     }
     return buildCosmeticThumbnailMesh(cosmetic);

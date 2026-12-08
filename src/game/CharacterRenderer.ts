@@ -27,8 +27,14 @@ import {
   disposeCosmeticObject,
 } from './CosmeticMeshFactory.ts';
 import {
+  isDuffelBackpackItem,
+  isDuffelBackpackModelReady,
+  isFuturisticWingsBackpackItem,
+  isFuturisticWingsBackpackModelReady,
   isMilitaryBackpackArchetype,
   isMilitaryBackpackModelReady,
+  isPicnicBasketBackpackItem,
+  isPicnicBasketModelReady,
   isSmallBackpackItem,
   isSmallBackpackModelReady,
 } from './CosmeticModelLoader.ts';
@@ -708,11 +714,20 @@ export class CharacterRenderer {
     const activePack = clean.backpack ? COSMETIC_CATALOG[clean.backpack] : undefined;
     const usesMilPack = activePack ? isMilitaryBackpackArchetype(activePack.archetype) : false;
     const usesSmallPack = activePack ? isSmallBackpackItem(activePack) : false;
+    const usesDuffelPack = activePack ? isDuffelBackpackItem(activePack) : false;
+    const usesFuturisticPack = activePack ? isFuturisticWingsBackpackItem(activePack) : false;
+    const usesPicnicPack = activePack ? isPicnicBasketBackpackItem(activePack) : false;
     const packReadySuffix = usesMilPack
       ? `|bp:${isMilitaryBackpackModelReady() ? 1 : 0}`
       : usesSmallPack
         ? `|sbp:${isSmallBackpackModelReady() ? 1 : 0}`
-        : '';
+        : usesDuffelPack
+          ? `|dbp:${isDuffelBackpackModelReady() ? 1 : 0}`
+          : usesFuturisticPack
+            ? `|fbp:${isFuturisticWingsBackpackModelReady() ? 1 : 0}`
+            : usesPicnicPack
+              ? `|pbp:${isPicnicBasketModelReady() ? 1 : 0}`
+              : '';
     const nextHash = `${camo}|${serializeCosmeticLoadout(clean)}${packReadySuffix}`;
     if (char.appliedCosmeticHash === nextHash) return;
     char.appliedCosmeticHash = nextHash;

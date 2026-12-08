@@ -7,7 +7,10 @@ import { CharacterRenderer, OperatorCharacter } from '../game/CharacterRenderer.
 import { ProceduralTextures } from '../game/ProceduralTextures.ts';
 import { loadSoldierModelTemplate, setSoldierTextureAnisotropy } from '../game/SoldierModelLoader.ts';
 import {
+  loadDuffelBackpackTemplate,
+  loadFuturisticWingsBackpackTemplate,
   loadMilitaryBackpackTemplate,
+  loadPicnicBasketTemplate,
   loadSmallBackpackTemplate,
   setCosmeticModelAnisotropy,
   subscribeCosmeticModelReady,
@@ -163,6 +166,9 @@ export const OperatorPreview: React.FC<OperatorPreviewProps> = ({
     setCosmeticModelAnisotropy(maxAniso);
     void loadMilitaryBackpackTemplate();
     void loadSmallBackpackTemplate();
+    void loadDuffelBackpackTemplate();
+    void loadFuturisticWingsBackpackTemplate();
+    void loadPicnicBasketTemplate();
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();

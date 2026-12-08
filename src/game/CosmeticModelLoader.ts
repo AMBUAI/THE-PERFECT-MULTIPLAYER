@@ -11,6 +11,12 @@ export const MILITARY_BACKPACK_URL =
   '/models/cosmetics/military_backpack_italian_army.glb';
 export const SMALL_BACKPACK_URL =
   '/models/cosmetics/smal_backpack.glb';
+export const DUFFEL_BAG_URL =
+  '/models/cosmetics/duffel_bag.glb';
+export const FUTURISTIC_WINGS_BACKPACK_URL =
+  '/models/cosmetics/futuristic_wings_backpack.glb';
+export const PICNIC_BASKET_URL =
+  '/models/cosmetics/picnic_basket.glb';
 
 // Large / standard military packs use the Italian Army GLB; small & thin packs use smal_backpack.glb
 const MILITARY_BACKPACK_ARCHETYPES = new Set<string>([
@@ -36,6 +42,7 @@ const SMALL_BACKPACK_ARCHETYPES = new Set<string>([
   'roller_pack',
   'cooler_pack',
   'toolbox_pack',
+  'parachute_pack',
 ]);
 
 const SMALL_BACKPACK_IDS = new Set<string>([
@@ -54,6 +61,25 @@ export function isSmallBackpackItem(item: CosmeticItemDef): boolean {
   return SMALL_BACKPACK_ARCHETYPES.has(item.archetype);
 }
 
+export function isDuffelBackpackItem(item: CosmeticItemDef): boolean {
+  return item.category === 'backpack' && item.archetype === 'duffel_bag';
+}
+
+export function isFuturisticWingsBackpackItem(item: CosmeticItemDef): boolean {
+  return (
+    item.category === 'backpack' &&
+    (item.archetype === 'led_pack' || item.archetype === 'hardshell_tech')
+  );
+}
+
+export function isPicnicBasketBackpackItem(item: CosmeticItemDef): boolean {
+  return (
+    item.category === 'backpack' &&
+    item.archetype === 'picnic_basket' &&
+    !SMALL_BACKPACK_IDS.has(item.id)
+  );
+}
+
 interface BackpackTemplate {
   gltf: GLTF;
 }
@@ -65,6 +91,18 @@ let militaryBackpackFailed = false;
 let smallBackpackTemplate: BackpackTemplate | null = null;
 let smallBackpackPromise: Promise<BackpackTemplate | null> | null = null;
 let smallBackpackFailed = false;
+
+let duffelBackpackTemplate: BackpackTemplate | null = null;
+let duffelBackpackPromise: Promise<BackpackTemplate | null> | null = null;
+let duffelBackpackFailed = false;
+
+let futuristicWingsTemplate: BackpackTemplate | null = null;
+let futuristicWingsPromise: Promise<BackpackTemplate | null> | null = null;
+let futuristicWingsFailed = false;
+
+let picnicBasketTemplate: BackpackTemplate | null = null;
+let picnicBasketPromise: Promise<BackpackTemplate | null> | null = null;
+let picnicBasketFailed = false;
 
 let maxAnisotropy = 4;
 
@@ -129,6 +167,15 @@ export function setCosmeticModelAnisotropy(anisotropy: number) {
   if (smallBackpackTemplate) {
     applyBackpackTextureQuality(smallBackpackTemplate.gltf.scene);
   }
+  if (duffelBackpackTemplate) {
+    applyBackpackTextureQuality(duffelBackpackTemplate.gltf.scene);
+  }
+  if (futuristicWingsTemplate) {
+    applyBackpackTextureQuality(futuristicWingsTemplate.gltf.scene);
+  }
+  if (picnicBasketTemplate) {
+    applyBackpackTextureQuality(picnicBasketTemplate.gltf.scene);
+  }
 }
 
 export function isMilitaryBackpackModelReady(): boolean {
@@ -145,6 +192,30 @@ export function isSmallBackpackModelReady(): boolean {
 
 export function isSmallBackpackModelFailed(): boolean {
   return smallBackpackFailed;
+}
+
+export function isDuffelBackpackModelReady(): boolean {
+  return duffelBackpackTemplate !== null;
+}
+
+export function isDuffelBackpackModelFailed(): boolean {
+  return duffelBackpackFailed;
+}
+
+export function isFuturisticWingsBackpackModelReady(): boolean {
+  return futuristicWingsTemplate !== null;
+}
+
+export function isFuturisticWingsBackpackModelFailed(): boolean {
+  return futuristicWingsFailed;
+}
+
+export function isPicnicBasketModelReady(): boolean {
+  return picnicBasketTemplate !== null;
+}
+
+export function isPicnicBasketModelFailed(): boolean {
+  return picnicBasketFailed;
 }
 
 export function loadMilitaryBackpackTemplate(): Promise<BackpackTemplate | null> {
@@ -197,6 +268,84 @@ export function loadSmallBackpackTemplate(): Promise<BackpackTemplate | null> {
     });
 
   return smallBackpackPromise;
+}
+
+export function loadDuffelBackpackTemplate(): Promise<BackpackTemplate | null> {
+  if (duffelBackpackTemplate) return Promise.resolve(duffelBackpackTemplate);
+  if (duffelBackpackPromise) return duffelBackpackPromise;
+
+  duffelBackpackPromise = enqueueGlbLoad(() =>
+    createResilientGltfLoader().loadAsync(DUFFEL_BAG_URL)
+  )
+    .then((gltf) => {
+      sanitizeSceneMaterialsAndGeometry(gltf.scene);
+      applyBackpackTextureQuality(gltf.scene);
+      markSharedGltfResources(gltf.scene);
+
+      duffelBackpackTemplate = { gltf };
+      duffelBackpackFailed = false;
+      notifyCosmeticModelsReady();
+      return duffelBackpackTemplate;
+    })
+    .catch((err) => {
+      console.warn('Failed to load duffel bag GLB:', err);
+      duffelBackpackFailed = true;
+      return null;
+    });
+
+  return duffelBackpackPromise;
+}
+
+export function loadFuturisticWingsBackpackTemplate(): Promise<BackpackTemplate | null> {
+  if (futuristicWingsTemplate) return Promise.resolve(futuristicWingsTemplate);
+  if (futuristicWingsPromise) return futuristicWingsPromise;
+
+  futuristicWingsPromise = enqueueGlbLoad(() =>
+    createResilientGltfLoader().loadAsync(FUTURISTIC_WINGS_BACKPACK_URL)
+  )
+    .then((gltf) => {
+      sanitizeSceneMaterialsAndGeometry(gltf.scene);
+      applyBackpackTextureQuality(gltf.scene);
+      markSharedGltfResources(gltf.scene);
+
+      futuristicWingsTemplate = { gltf };
+      futuristicWingsFailed = false;
+      notifyCosmeticModelsReady();
+      return futuristicWingsTemplate;
+    })
+    .catch((err) => {
+      console.warn('Failed to load futuristic wings backpack GLB:', err);
+      futuristicWingsFailed = true;
+      return null;
+    });
+
+  return futuristicWingsPromise;
+}
+
+export function loadPicnicBasketTemplate(): Promise<BackpackTemplate | null> {
+  if (picnicBasketTemplate) return Promise.resolve(picnicBasketTemplate);
+  if (picnicBasketPromise) return picnicBasketPromise;
+
+  picnicBasketPromise = enqueueGlbLoad(() =>
+    createResilientGltfLoader().loadAsync(PICNIC_BASKET_URL)
+  )
+    .then((gltf) => {
+      sanitizeSceneMaterialsAndGeometry(gltf.scene);
+      applyBackpackTextureQuality(gltf.scene);
+      markSharedGltfResources(gltf.scene);
+
+      picnicBasketTemplate = { gltf };
+      picnicBasketFailed = false;
+      notifyCosmeticModelsReady();
+      return picnicBasketTemplate;
+    })
+    .catch((err) => {
+      console.warn('Failed to load picnic basket GLB:', err);
+      picnicBasketFailed = true;
+      return null;
+    });
+
+  return picnicBasketPromise;
 }
 
 const _white = new THREE.Color(0xffffff);
@@ -431,5 +580,106 @@ export function createSmallBackpackInstance(item: CosmeticItemDef): THREE.Group 
   const wrapper = new THREE.Group();
   wrapper.name = `glb_small_backpack_${item.id}`;
   wrapper.add(centeredPivot);
+  return wrapper;
+}
+
+/**
+ * Instantiates the sports duffel bag GLB (`duffel_bag.glb`) oriented and scaled cleanly
+ * for attachment onto SoldierModelLoader's `cosmeticMounts.backpack`.
+ *
+ * Raw world bounds: X[-0.2925, +0.2902], Y[0.8186, 1.4834], Z[-0.3306, +0.1270],
+ * where the duffel rests across the lower back (-Z) and its crossbody strap loops over
+ * the shoulder and chest (+Z). Preserves its authentic stitched charcoal fabric, zipper,
+ * and TRUENO barcode label textures.
+ */
+export function createDuffelBackpackInstance(item: CosmeticItemDef): THREE.Group | null {
+  if (!duffelBackpackTemplate) return null;
+
+  const model = duffelBackpackTemplate.gltf.scene.clone(true);
+  model.scale.setScalar(0.9);
+  model.position.set(0, -1.11, 0.11);
+
+  const wrapper = new THREE.Group();
+  wrapper.name = `glb_duffel_backpack_${item.id}`;
+  wrapper.add(model);
+  return wrapper;
+}
+
+/**
+ * Instantiates the futuristic flying backpack with digital wings GLB
+ * (`futuristic_wings_backpack.glb`) for `led_pack` (Futuristic LED Backpack)
+ * and `hardshell_tech` (Hard-Shell Tech Backpack).
+ *
+ * Raw world bounds: X[-0.6602, +0.6617], Y[-0.9031, +0.8880], Z[-0.4165, +0.4136],
+ * where -Z is the split shoulder-strap side and +Z is the outer wing shell.
+ * Rotating 180deg around Y aligns straps toward +Z (shoulders) and glowing wings toward -Z.
+ */
+export function createFuturisticWingsBackpackInstance(item: CosmeticItemDef): THREE.Group | null {
+  if (!futuristicWingsTemplate) return null;
+
+  const model = futuristicWingsTemplate.gltf.scene.clone(true);
+
+  if (item.archetype === 'led_pack') {
+    model.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.material) return;
+      const origMats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const clonedMats = origMats.map((src) => {
+        if (!src) return src;
+        const mat = src.clone();
+        delete mat.userData.__sharedGltfResource;
+        mat.userData.__clonedCosmeticMaterial = true;
+        const std = mat as THREE.MeshStandardMaterial;
+        if (std.isMeshStandardMaterial && std.map) {
+          std.emissive.set('#22d3ee');
+          std.emissiveMap = std.map;
+          std.emissiveIntensity = 0.28;
+          std.needsUpdate = true;
+        }
+        return mat;
+      });
+      mesh.material = Array.isArray(mesh.material) ? clonedMats : clonedMats[0];
+    });
+  }
+
+  model.rotation.y = Math.PI;
+  model.scale.setScalar(0.34);
+  model.position.set(0, 0.025, -0.065);
+
+  const wrapper = new THREE.Group();
+  wrapper.name = `glb_futuristic_backpack_${item.id}`;
+  wrapper.add(model);
+  return wrapper;
+}
+
+/**
+ * Instantiates the woven rattan picnic basket GLB (`picnic_basket.glb`)
+ * for `pack_picnic_basket_backpack`, complete with shoulder harness straps.
+ *
+ * Raw world bounds: X[-18.43, +18.43], Y[-0.48, +37.36], Z[-16.29, +16.29] (cm),
+ * upright handle along +Y and basket width along X.
+ */
+export function createPicnicBasketInstance(item: CosmeticItemDef): THREE.Group | null {
+  if (!picnicBasketTemplate) return null;
+
+  const model = picnicBasketTemplate.gltf.scene.clone(true);
+  model.scale.set(0.0086, 0.009, 0.0072);
+  model.position.set(0, -0.165, -0.135);
+
+  const wrapper = new THREE.Group();
+  wrapper.name = `glb_picnic_basket_${item.id}`;
+  wrapper.add(model);
+
+  const strapMat = new THREE.MeshStandardMaterial({
+    color: 0x3f2a1d,
+    roughness: 0.78,
+    metalness: 0.05,
+  });
+  for (const s of [-1, 1]) {
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.24, 0.055), strapMat);
+    strap.position.set(s * 0.11, 0.05, 0.025);
+    wrapper.add(strap);
+  }
+
   return wrapper;
 }

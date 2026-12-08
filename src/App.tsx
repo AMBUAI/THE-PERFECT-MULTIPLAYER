@@ -35,7 +35,10 @@ import { soundEngine } from './audio/SoundSystem.ts';
 import { getBackendHttpBase } from './game/backendConfig.ts';
 import { loadSoldierModelTemplate } from './game/SoldierModelLoader.ts';
 import {
+  loadDuffelBackpackTemplate,
+  loadFuturisticWingsBackpackTemplate,
   loadMilitaryBackpackTemplate,
+  loadPicnicBasketTemplate,
   loadSmallBackpackTemplate,
 } from './game/CosmeticModelLoader.ts';
 import { safeRequestPointerLock } from './game/pointerLock.ts';
@@ -230,6 +233,9 @@ export default function App() {
     loadSoldierModelTemplate();
     loadMilitaryBackpackTemplate();
     loadSmallBackpackTemplate();
+    loadDuffelBackpackTemplate();
+    loadFuturisticWingsBackpackTemplate();
+    loadPicnicBasketTemplate();
   }, []);
 
   // Compulsory Fullscreen + Landscape Lock on User's First Tap (Mobile / Touch PWA)
